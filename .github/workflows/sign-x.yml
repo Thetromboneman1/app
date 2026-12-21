@@ -1,0 +1,245 @@
+name: Build, sign and publish X
+
+# Builds this fork's NeoFreeBird (with the share fix and press-and-hold video
+# download in src/Reborn/), swaps it into the owner's X + NeoFreeBird IPA in
+# place of the NeoFreeBird it came with, signs the result with the owner's
+# cloud Apple Development certificate, and publishes it to the neofreebird-ota
+# install page. See cloud/README.md.
+#
+# Start it by:
+#   - pushing a change to .github/cloud-requests/sign-x.json on any branch but
+#     main (how a Claude cloud session starts it), or
+#   - Actions > Build, sign and publish X > Run workflow (uses that file too).
+#
+# The IPA link never enters this public repo or its logs: the request carries it
+# encrypted ("url_sealed") to the "Sign IPA Key" in the owner's Apollo Cloud
+# 1Password vault (cloud/scripts/sealed_link.py). Nothing signed is uploaded as
+# an artifact or release: it only goes to the install page, which needs the
+# owner's Cloudflare sign-in.
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches-ignore: [main]
+    paths: ['.github/cloud-requests/sign-x.json']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sign-x-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-sign-publish:
+    name: Build, sign and publish X
+    # Only the owner's fork has the signing secret; never run anywhere else.
+    if: github.repository_owner == 'Thetromboneman1'
+    runs-on: macos-latest
+    timeout-minutes: 120
+    env:
+      OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_CLOUD_SIGNING_TOKEN }}
+      APOLLO_CLOUD_VAULT: Apollo Cloud
+      THEOS: ${{ github.workspace }}/theos
+    steps:
+      - name: Require the 1Password service account token
+        run: |
+          if [[ -z "$OP_SERVICE_ACCOUNT_TOKEN" ]]; then
+            echo "::error title=Missing OP_CLOUD_SIGNING_TOKEN::Add the 'Apollo Cloud GitHub' 1Password service account token as this repository's secret OP_CLOUD_SIGNING_TOKEN (cloud/README.md)."
+            exit 1
+          fi
+
+      - name: Check out NeoFreeBird
+        uses: actions/checkout@v6
+        with:
+          path: main
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Install build tools, 1Password CLI and Python crypto
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_CLEANUP: '1'
+        run: |
+          brew install make dpkg ldid
+          brew install --cask 1password-cli
+          echo "$(brew --prefix make)/libexec/gnubin" >> "$GITHUB_PATH"
+          python3 -m venv "$RUNNER_TEMP/cloud-venv"
+          "$RUNNER_TEMP/cloud-venv/bin/python" -m pip install --quiet 'cryptography>=42,<47'
+          echo "$RUNNER_TEMP/cloud-venv/bin" >> "$GITHUB_PATH"
+
+      - name: Read the request
+        working-directory: main
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, os, re, subprocess, sys
+          req = json.load(open(".github/cloud-requests/sign-x.json"))
+          sealed = str(req.get("url_sealed") or "").strip()
+          slug = str(req.get("slug") or "x").strip()
+          title = str(req.get("title") or "X").strip()
+          note = str(req.get("note") or "")
+          worker = str(req.get("worker") or "neofreebird-ota").strip()
+          if not sealed:
+              sys.exit("::error title=Build X::the request has no url_sealed (seal the X IPA link with cloud/scripts/sealed_link.py seal).")
+          if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,31}", slug):
+              sys.exit("::error title=Build X::slug must be lowercase letters, digits or dashes.")
+          if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,40}-ota", worker) or worker in ("x-ota", "facebook-ota", "rxtiktok-ota", "apollo-ota"):
+              sys.exit("::error title=Build X::worker must end in -ota and not be another install page's worker.")
+          link = os.path.join(os.environ["RUNNER_TEMP"], "x-link.txt")
+          rc = subprocess.run([sys.executable, "cloud/scripts/sealed_link.py", "open", "--sealed", sealed, "--out", link]).returncode
+          if rc:
+              sys.exit(rc)
+          with open(os.environ["GITHUB_ENV"], "a") as env:
+              for key, value in (("SIGN_SLUG", slug), ("SIGN_TITLE", title[:40]), ("SIGN_NOTE", note[:160]), ("SIGN_WORKER", worker)):
+                  env.write(f"{key}={value.replace(chr(10), ' ').replace(chr(13), ' ')}\n")
+          print(f"Slot {slug} on {worker}, title {title[:40]!r}.")
+          PY
+
+      - name: Download the X IPA
+        working-directory: main
+        run: python3 cloud/scripts/fetch_ipa.py --url-file "$RUNNER_TEMP/x-link.txt" --out "$RUNNER_TEMP/x/x-neofreebird.ipa"
+
+      - name: Download Theos
+        uses: actions/checkout@v6
+        with:
+          repository: theos/theos
+          ref: master
+          path: theos
+          submodules: recursive
+          persist-credentials: false
+
+      # The same SDKs and caches as NeoFreeBird's own build.yml.
+      - name: Cache iOS 26.5 SDK
+        id: sdk-26
+        uses: actions/cache@v6
+        with:
+          path: theos/sdks/iPhoneOS26.5.sdk
+          key: iOS-26.5-SDK-v2
+
+      - name: Cache iOS 16.5 SDK
+        id: sdk-16
+        uses: actions/cache@v6
+        with:
+          path: theos/sdks/iPhoneOS16.5.sdk
+          key: iOS-16.5-SDK-v2
+
+      - name: Download missing iOS SDKs
+        if: steps.sdk-26.outputs.cache-hit != 'true' || steps.sdk-16.outputs.cache-hit != 'true'
+        run: |
+          git clone -n --depth=1 --filter=tree:0 https://github.com/xybp888/iOS-SDKs ios-sdks
+          cd ios-sdks
+          git sparse-checkout set --no-cone iPhoneOS26.5.sdk iPhoneOS16.5.sdk
+          git checkout
+          mkdir -p "${THEOS}/sdks"
+          for version in 26.5 16.5; do
+            if [[ ! -d "${THEOS}/sdks/iPhoneOS${version}.sdk" ]]; then
+              mv "iPhoneOS${version}.sdk" "${THEOS}/sdks/"
+            fi
+          done
+
+      - name: Compute ffmpeg cache key
+        id: ffmpeg-key
+        run: |
+          echo "key=ffmpeg-stack-sdk$(xcrun --sdk iphoneos --show-sdk-version)-$(git -C main rev-parse --short HEAD:deps/ffmpeg-kit-next/upstream)-${{ hashFiles('main/deps/ffmpeg-kit-next/build-ffmpeg.sh') }}" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the ffmpeg stack
+        uses: actions/cache@v6
+        with:
+          path: |
+            ffmpeg-build
+            main/deps/ffmpeg-kit-next/build
+          key: ${{ steps.ffmpeg-key.outputs.key }}
+
+      - name: Build NeoFreeBird (sideloaded)
+        working-directory: main
+        env:
+          BUILD_DIR: ${{ github.workspace }}/ffmpeg-build
+        run: |
+          set -euo pipefail
+          # What build.sh --sideloaded does, without cyan: the IPA already has
+          # NeoFreeBird's load commands, so the next step swaps the files instead.
+          if [[ ! -f deps/ffmpeg-kit-next/build/lib/libffmpegkit.a ]]; then
+            deps/ffmpeg-kit-next/build-ffmpeg.sh
+          fi
+          rm -rf .theos
+          make SIDELOADED=1
+          ls -l .theos/obj/debug/*.dylib
+
+      - name: Swap the new NeoFreeBird into the X IPA
+        working-directory: main
+        run: |
+          python3 cloud/scripts/swap_neofreebird.py --ipa "$RUNNER_TEMP/x/x-neofreebird.ipa" \
+            --obj .theos/obj/debug --bundle "layout/Library/Application Support/BHT/BHTwitter.bundle" \
+            --out "$RUNNER_TEMP/unsigned/unsigned.ipa"
+          rm -f "$RUNNER_TEMP/x/x-neofreebird.ipa"
+
+      - name: Get the cloud certificate and profile
+        working-directory: main
+        run: python cloud/scripts/asc_signing.py prepare --ipa "$RUNNER_TEMP/unsigned/unsigned.ipa" --out-dir "$RUNNER_TEMP/signing"
+
+      - name: Sign the IPA
+        working-directory: main
+        run: |
+          set -euo pipefail
+          S="$RUNNER_TEMP/signing"
+          P12_PASSWORD="$(cat "$S/signing.p12.password")"
+          echo "::add-mask::$P12_PASSWORD"
+          KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
+          echo "::add-mask::$KEYCHAIN_PASSWORD"
+          KEYCHAIN="$RUNNER_TEMP/cloud-signing.keychain-db"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 3600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          curl -fsSL --retry 3 https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer -o "$RUNNER_TEMP/wwdr.cer"
+          security import "$RUNNER_TEMP/wwdr.cer" -k "$KEYCHAIN" -T /usr/bin/codesign || true
+          security import "$S/signing.p12" -k "$KEYCHAIN" -P "$P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
+          existing=$(security list-keychains -d user | sed -e 's/^ *"//' -e 's/"$//')
+          # shellcheck disable=SC2086
+          security list-keychains -d user -s "$KEYCHAIN" $existing
+          IDENTITY="$(tr -d '[:space:]' < "$S/identity.txt")"
+          security find-identity -v -p codesigning "$KEYCHAIN" | grep -q "$IDENTITY" || {
+            echo "::error title=Signing identity missing::The certificate did not import as a usable codesigning identity."
+            exit 1
+          }
+          bash cloud/scripts/resign-ipa-codesign.sh "$RUNNER_TEMP/unsigned/unsigned.ipa" "$IDENTITY" \
+            --profile "$S/profile.mobileprovision" -o "$RUNNER_TEMP/signed.ipa"
+          rm -f "$RUNNER_TEMP/unsigned/unsigned.ipa"
+
+      - name: Publish to the install page
+        working-directory: main
+        run: |
+          python cloud/scripts/ota_publish.py publish \
+            --ipa "$RUNNER_TEMP/signed.ipa" \
+            --worker "$SIGN_WORKER" --slug "$SIGN_SLUG" --title "$SIGN_TITLE" \
+            --build-id "${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}" \
+            --note "$SIGN_NOTE" \
+            --url-file "$RUNNER_TEMP/install-url.txt"
+
+      - name: Summary
+        working-directory: main
+        run: |
+          set -euo pipefail
+          URL="$(cat "$RUNNER_TEMP/install-url.txt")"
+          python3 - "$RUNNER_TEMP/signing/signing.json" "$URL" >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json, os, re, sys
+          s = json.load(open(sys.argv[1]))
+          app = s["app"]
+          control = open("control").read()
+          nfb = re.search(r"^Version: *(.+)$", control, re.M)
+          print(f"## {os.environ['SIGN_TITLE']} built, signed and published\n")
+          print(f"**Install page:** {sys.argv[2]}\n")
+          print(f"- App: {app['title']} {app['version']} ({app['bundle_id']})")
+          print(f"- NeoFreeBird: {nfb.group(1) if nfb else '?'} from this fork at {os.environ['GITHUB_SHA'][:7]}, with src/Reborn (share fix, press-and-hold video download)")
+          print(f"- Install worker: {os.environ['SIGN_WORKER']}, slot {os.environ['SIGN_SLUG']}")
+          print(f"- Certificate expires: {(s.get('certificate_expires') or '?')[:10]} (renewed automatically)")
+          print(f"- Profile: app ID {s['profile_app_id']}, {s['profile_devices']} device(s), expires {(s.get('profile_expires') or '?')[:10]}")
+          PY
+          echo "Install page: $URL"
+
+      - name: Remove signing material and the IPAs
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/cloud-signing.keychain-db" 2>/dev/null || true
+          rm -rf "$RUNNER_TEMP/signing" "$RUNNER_TEMP/wwdr.cer" "$RUNNER_TEMP/x" "$RUNNER_TEMP/unsigned" "$RUNNER_TEMP/signed.ipa" "$RUNNER_TEMP/x-link.txt"
