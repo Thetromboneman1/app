@@ -35,9 +35,9 @@ jobs:
     name: Build, sign and publish X
     # Only the owner's fork has the signing secret; never run anywhere else.
     if: github.repository_owner == 'Thetromboneman1'
-    # Intel macOS: GitHub's arm64 macOS runners kept cancelling queued jobs for
-    # lack of capacity. The build targets iOS arm64 either way.
-    runs-on: macos-15-intel
+    # Apple silicon, as NeoFreeBird's own build.yml. Homebrew no longer supports
+    # Intel macOS (its openssl@3 link failed there), so don't move this to Intel.
+    runs-on: macos-latest
     timeout-minutes: 120
     env:
       OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_CLOUD_SIGNING_TOKEN }}
@@ -63,7 +63,7 @@ jobs:
           HOMEBREW_NO_AUTO_UPDATE: '1'
           HOMEBREW_NO_INSTALL_CLEANUP: '1'
         run: |
-          brew install make dpkg ldid
+          brew install make ldid
           brew install --cask 1password-cli
           echo "$(brew --prefix make)/libexec/gnubin" >> "$GITHUB_PATH"
           python3 -m venv "$RUNNER_TEMP/cloud-venv"
