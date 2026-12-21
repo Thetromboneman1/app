@@ -1,0 +1,35 @@
+name: Remove the old X install page
+
+# One-off: removes the x-install-ota worker, its Access app, KV namespace and
+# 1Password state item, and the old "x" slot's build on the Apollo fork's
+# apollo-ota page (cloud/scripts/ota_cleanup.py names exactly these). Started by
+# a push of .github/cloud-requests/ota-cleanup.json on a branch other than main.
+
+on:
+  push:
+    branches-ignore: [main]
+    paths: ['.github/cloud-requests/ota-cleanup.json']
+
+permissions:
+  contents: read
+
+jobs:
+  cleanup:
+    name: Remove the old X install page
+    if: github.repository_owner == 'Thetromboneman1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_CLOUD_SIGNING_TOKEN }}
+      APOLLO_CLOUD_VAULT: Apollo Cloud
+    steps:
+      - name: Check out the scripts
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install 1Password CLI
+        uses: 1password/install-cli-action@v1
+      - name: Install Python crypto
+        run: python3 -m pip install --quiet 'cryptography>=42,<47'
+      - name: Remove the old X install page
+        run: python3 cloud/scripts/ota_cleanup.py
