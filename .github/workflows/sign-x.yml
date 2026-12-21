@@ -35,7 +35,9 @@ jobs:
     name: Build, sign and publish X
     # Only the owner's fork has the signing secret; never run anywhere else.
     if: github.repository_owner == 'Thetromboneman1'
-    runs-on: macos-latest
+    # Intel macOS: GitHub's arm64 macOS runners kept cancelling queued jobs for
+    # lack of capacity. The build targets iOS arm64 either way.
+    runs-on: macos-15-intel
     timeout-minutes: 120
     env:
       OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_CLOUD_SIGNING_TOKEN }}
