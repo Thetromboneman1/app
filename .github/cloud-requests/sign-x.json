@@ -1,8 +1,8 @@
 {
-  "requested_at": "2026-12-21T17:59:54Z",
+  "requested_at": "2026-12-23T19:05:40Z",
   "url_sealed": "v1.TpsIeISybcyba9qsHNrZA0cvm2DN8VVyM8z86epzm1no0sdB9jTkAnEcmuHLiP07tG-y2p8yeeAreDZLY1_wzhLMN7Ao1qF0zaEk1aZDpR9RUcoAf4okSkwq7ecG8sDxeQ3uy5sIlUxu8xJuYL3o8keKn3qoCQE0uUb048NhRW2sELyNVDrFkVXZ9pbZSDE",
   "slug": "x",
   "title": "X",
-  "note": "X 12.53 with this fork's NeoFreeBird: share fix and press-and-hold video download",
+  "note": "X 12.53: photo shares send one picture with no From link, plus upstream fixes to Dec 22",
   "worker": "neofreebird-ota"
 }
