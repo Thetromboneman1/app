@@ -8,6 +8,7 @@ import struct
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -53,6 +54,24 @@ class SignatureTests(unittest.TestCase):
     def test_rejects_a_directory_that_skips_code(self) -> None:
         with self.assertRaisesRegex(signer.SignError, "whole file"):
             self.load(signed_macho(limit=0x1000))
+
+
+class IpaTests(unittest.TestCase):
+    def test_every_folder_has_an_entry_before_its_files(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root, out = Path(tmp) / "ipa", Path(tmp) / "out.ipa"
+            binary = root / "Payload/X.app/Frameworks/A.framework/A"
+            binary.parent.mkdir(parents=True)
+            binary.write_text("a")
+            binary.chmod(0o755)
+            signer.write_ipa(root, out)
+            with zipfile.ZipFile(out) as archive:
+                names = archive.namelist()
+                mode = archive.getinfo("Payload/X.app/Frameworks/A.framework/A").external_attr >> 16
+            self.assertEqual(names, ["Payload/", "Payload/X.app/", "Payload/X.app/Frameworks/",
+                                     "Payload/X.app/Frameworks/A.framework/",
+                                     "Payload/X.app/Frameworks/A.framework/A"])
+            self.assertEqual(mode & 0o777, 0o755)
 
 
 class ProfileTests(unittest.TestCase):

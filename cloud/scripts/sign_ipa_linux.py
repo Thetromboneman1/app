@@ -234,7 +234,7 @@ def verify(app: Path, mains: dict[Path, dict], team: str, certificate_sha1: str)
     bundles = {executable(b): b for b in [app, *app.rglob("*.appex"), *app.rglob("*.framework")]
                if (b / "Info.plist").is_file()}
     count = 0
-    for path in sorted(p for p in app.rglob("*") if p.is_file() and not p.is_symlink() and is_macho(p)):
+    for path in macho_files(app):
         try:
             signature = Signature(path)
             signature.check_hashes()
@@ -266,18 +266,25 @@ def verify(app: Path, mains: dict[Path, dict], team: str, certificate_sha1: str)
     return count
 
 
+def macho_files(app: Path) -> list[Path]:
+    return sorted(p for p in app.rglob("*") if p.is_file() and not p.is_symlink() and is_macho(p))
+
+
 def write_ipa(root: Path, out: Path) -> None:
+    """Zip Payload the way Apple's tools do: every folder has its own entry, before its files.
+
+    iOS unpacks an over-the-air install while it downloads, so it depends on both.
+    """
     out.parent.mkdir(parents=True, exist_ok=True)
     out.unlink(missing_ok=True)
-    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
-        for path in sorted(root.rglob("*")):
-            if path.is_symlink():
-                info = zipfile.ZipInfo(str(path.relative_to(root)))
-                info.create_system = 3
-                info.external_attr = 0o120777 << 16
-                archive.writestr(info, str(path.readlink()))
-            elif path.is_file():
-                archive.write(path, path.relative_to(root))
+    subprocess.run(["zip", "-qry", str(out.resolve()), "Payload"], cwd=root, check=True)
+    with zipfile.ZipFile(out) as archive:
+        seen: set[str] = set()
+        for name in archive.namelist():
+            parent = name.rstrip("/").rpartition("/")[0]
+            if parent and parent + "/" not in seen:
+                raise SignError(f"{name} comes before its folder in the IPA")
+            seen.add(name)
 
 
 def sign(ipa: Path, signing: Path, rcodesign: str, out: Path) -> None:
@@ -296,7 +303,9 @@ def sign(ipa: Path, signing: Path, rcodesign: str, out: Path) -> None:
             raise SignError(f"expected one app in the IPA, found {len(apps)}")
         app = apps[0]
         command = [rcodesign, "sign", "--p12-file", str(signing / "signing.p12"), "--p12-password-file",
-                   str(signing / "signing.p12.password"), "--team-name", team, "--timestamp-url", "none"]
+                   str(signing / "signing.p12.password"), "--team-name", team, "--timestamp-url", "none",
+                   # codesign seals resource bundles as plain files and never signs them.
+                   "--exclude", "**/*.bundle"]
         mains: dict[Path, dict] = {}
         for index, bundle in enumerate([app, *sorted(app.rglob("*.appex"))]):
             shutil.copy2(profile_file, bundle / "embedded.mobileprovision")
@@ -310,6 +319,9 @@ def sign(ipa: Path, signing: Path, rcodesign: str, out: Path) -> None:
         done = subprocess.run([*command, str(app)], capture_output=True, text=True)
         if done.returncode:
             raise SignError(f"rcodesign failed: {(done.stderr or done.stdout).strip()[-1500:]}")
+        # swap_neofreebird.py doesn't keep file modes.
+        for path in macho_files(app):
+            path.chmod(0o755)
         count = verify(app, mains, team, identity)
         for bundle_main, entitlements in mains.items():
             print(f"  signed {bundle_main.relative_to(app)} with the profile's entitlements", flush=True)
