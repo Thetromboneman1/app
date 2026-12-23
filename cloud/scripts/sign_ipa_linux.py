@@ -69,6 +69,25 @@ def info_plist(bundle: Path) -> dict:
     return plistlib.loads((bundle / "Info.plist").read_bytes())
 
 
+def set_build_number(app: Path, suffix: str) -> str:
+    """Add .<suffix> to the build number of the app and of the extensions that share it.
+
+    X's own build number stays the same however often this fork rebuilds it, and iOS
+    has to be able to tell a new build from the installed one.
+    """
+    old = info_plist(app)["CFBundleVersion"]
+    new = f"{old}.{suffix}"
+    for bundle in [app, *app.rglob("*.appex")]:
+        file = bundle / "Info.plist"
+        data = file.read_bytes()
+        info = plistlib.loads(data)
+        if info.get("CFBundleVersion") == old:
+            info["CFBundleVersion"] = new
+            fmt = plistlib.FMT_BINARY if data.startswith(b"bplist") else plistlib.FMT_XML
+            file.write_bytes(plistlib.dumps(info, fmt=fmt))
+    return new
+
+
 def executable(bundle: Path) -> Path:
     return bundle / info_plist(bundle)["CFBundleExecutable"]
 
@@ -287,7 +306,7 @@ def write_ipa(root: Path, out: Path) -> None:
             seen.add(name)
 
 
-def sign(ipa: Path, signing: Path, rcodesign: str, out: Path) -> None:
+def sign(ipa: Path, signing: Path, rcodesign: str, out: Path, build_suffix: str | None = None) -> None:
     profile_file = signing / "profile.mobileprovision"
     profile = profile_plist(profile_file)
     if profile["ExpirationDate"] < dt.datetime.now(dt.timezone.utc).replace(tzinfo=None):
@@ -302,6 +321,8 @@ def sign(ipa: Path, signing: Path, rcodesign: str, out: Path) -> None:
         if len(apps) != 1:
             raise SignError(f"expected one app in the IPA, found {len(apps)}")
         app = apps[0]
+        if build_suffix:
+            print(f"Build number: {set_build_number(app, build_suffix)}", flush=True)
         command = [rcodesign, "sign", "--p12-file", str(signing / "signing.p12"), "--p12-password-file",
                    str(signing / "signing.p12.password"), "--team-name", team, "--timestamp-url", "none",
                    # codesign seals resource bundles as plain files and never signs them.
@@ -335,9 +356,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--signing-dir", required=True, type=Path)
     parser.add_argument("--rcodesign", default="rcodesign")
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--build-suffix", help="added to the app's build number, e.g. the workflow run number")
     args = parser.parse_args(argv)
+    if args.build_suffix and not args.build_suffix.isdecimal():
+        parser.error("--build-suffix must be a number")
     try:
-        sign(args.ipa, args.signing_dir, args.rcodesign, args.out)
+        sign(args.ipa, args.signing_dir, args.rcodesign, args.out, args.build_suffix)
     except SignError as error:
         print(f"::error title=Sign IPA::{error}", flush=True)
         return 2

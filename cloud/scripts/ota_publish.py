@@ -310,7 +310,7 @@ def upload(host: str, token: str, ipa: Path, note: str, build_id: str,
         for index in range(chunks):
             put(f"{base}/chunk/{build_id}/{index}", token, handle.read(CHUNK))
             log(f"OTA: uploaded chunk {index + 1}/{chunks}.")
-    meta = {"bundleId": info["bundle_id"], "version": info["version"], "build": build_id,
+    meta = {"bundleId": info["bundle_id"], "version": info["version"], "bundleVersion": info["build"], "build": build_id,
             "buildId": build_id, "title": title, "size": size, "chunks": chunks, "note": note}
     put(f"{base}/meta", token, json.dumps(meta).encode())
     log(f"OTA: published {title} {info['version']} ({build_id}), {size / 1048576:.1f} MB.")
@@ -350,6 +350,8 @@ def verify_install(cf: Cloudflare, account: str, state: dict, host: str, slug: s
     want_url = f"<string>{base}/app.ipa</string>"
     if want_url not in manifest or f"<string>{info['bundle_id']}</string>" not in manifest:
         raise SetupError("Install check: the manifest doesn't point at this build's IPA and bundle ID.")
+    if f"<key>bundle-version</key><string>{info['build']}</string>" not in manifest:
+        raise SetupError("Install check: the manifest doesn't have this build's build number.")
     expected = hashlib.sha256()
     with ipa.open("rb") as handle:
         for block in iter(lambda: handle.read(1 << 20), b""):

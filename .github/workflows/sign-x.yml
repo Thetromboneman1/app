@@ -204,7 +204,8 @@ jobs:
         working-directory: main
         run: |
           python cloud/scripts/sign_ipa_linux.py --ipa "$RUNNER_TEMP/unsigned/unsigned.ipa" \
-            --signing-dir "$RUNNER_TEMP/signing" --out "$RUNNER_TEMP/signed.ipa"
+            --signing-dir "$RUNNER_TEMP/signing" --out "$RUNNER_TEMP/signed.ipa" \
+            --build-suffix "$GITHUB_RUN_NUMBER"
           rm -f "$RUNNER_TEMP/unsigned/unsigned.ipa"
 
       - name: Publish to the install page

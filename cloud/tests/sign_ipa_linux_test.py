@@ -74,6 +74,21 @@ class IpaTests(unittest.TestCase):
             self.assertEqual(mode & 0o777, 0o755)
 
 
+class BuildNumberTests(unittest.TestCase):
+    def test_app_and_matching_extensions_get_the_new_number(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            app = Path(tmp) / "X.app"
+            builds = {app: "29", app / "PlugIns/Share.appex": "29", app / "PlugIns/Other.appex": "1"}
+            for bundle, build in builds.items():
+                bundle.mkdir(parents=True)
+                (bundle / "Info.plist").write_bytes(
+                    plistlib.dumps({"CFBundleVersion": build, "Keep": True}, fmt=plistlib.FMT_BINARY))
+            self.assertEqual(signer.set_build_number(app, "7"), "29.7")
+            self.assertEqual([signer.info_plist(b) for b in builds],
+                             [{"CFBundleVersion": v, "Keep": True} for v in ("29.7", "29.7", "1")])
+            self.assertTrue((app / "Info.plist").read_bytes().startswith(b"bplist"))
+
+
 class ProfileTests(unittest.TestCase):
     def test_wildcard_app_id_becomes_the_bundles_own(self) -> None:
         profile = {"Entitlements": {"application-identifier": "TEAM.*", "get-task-allow": True}}

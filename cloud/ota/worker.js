@@ -136,7 +136,7 @@ async function download(req, env, parts, base) {
   if (!meta) return new Response("Not ready", { status: 503 });
   const dl = base + "/d/" + tok + "/" + slug;
   if (file === "manifest.plist") {
-    const x = '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>items</key><array><dict><key>assets</key><array><dict><key>kind</key><string>software-package</string><key>url</key><string>' + esc(dl) + '/app.ipa</string></dict></array><key>metadata</key><dict><key>bundle-identifier</key><string>' + esc(meta.bundleId) + '</string><key>bundle-version</key><string>' + esc(meta.version || "1") + '</string><key>kind</key><string>software</string><key>title</key><string>' + esc(meta.title || "X") + "</string></dict></dict></array></dict></plist>";
+    const x = '<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>items</key><array><dict><key>assets</key><array><dict><key>kind</key><string>software-package</string><key>url</key><string>' + esc(dl) + '/app.ipa</string></dict></array><key>metadata</key><dict><key>bundle-identifier</key><string>' + esc(meta.bundleId) + '</string><key>bundle-version</key><string>' + esc(meta.bundleVersion || meta.version || "1") + '</string><key>kind</key><string>software</string><key>title</key><string>' + esc(meta.title || "X") + "</string></dict></dict></array></dict></plist>";
     return new Response(x, { headers: { "content-type": "application/xml", "cache-control": "no-store" } });
   }
   if (file === "app.ipa") {
