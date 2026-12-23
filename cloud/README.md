@@ -8,6 +8,7 @@ how upstream NeoFreeBird builds.
 | Path | What it is |
 |------|-----------|
 | `src/Reborn/RebornShareMediaOnly.m` | Shares from X show only the post's picture or video in Messages (no name/likes caption or X link card) |
+| `ios_photo_share_link_back_enabled` in `src/Hooks/FeatureSwitches/FeatureSwitchRules.m` | Turned off, so sharing a photo sends only the photo. X otherwise adds "From <post link>" in Messages and Mail, which previews as a second picture |
 | `src/Reborn/RebornHoldVideoDownload.m` | Press and hold a video (full screen or in the timeline) to get NeoFreeBird's download options, like holding a photo |
 | `.github/workflows/sign-x.yml` | Build NeoFreeBird, swap it into the X IPA, sign, publish |
 | `.github/cloud-requests/sign-x.json` | The request: sealed IPA link, install slot, title, note, worker |

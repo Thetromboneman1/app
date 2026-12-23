@@ -49,3 +49,8 @@ xcrun --sdk macosx clang -fobjc-arc -fblocks -Isrc -framework Foundation \
 xcrun --sdk macosx clang -fobjc-arc -Isrc -framework Foundation \
     tests/RetweetHydrationTests.m -o "$TEST_DIR/RetweetHydrationTests"
 "$TEST_DIR/RetweetHydrationTests"
+
+xcrun --sdk macosx clang -fobjc-arc -fblocks -Isrc -framework Foundation \
+    tests/FeatureSwitchRulesTests.m src/Hooks/FeatureSwitches/FeatureSwitchRules.m \
+    -o "$TEST_DIR/FeatureSwitchRulesTests"
+"$TEST_DIR/FeatureSwitchRulesTests"
