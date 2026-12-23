@@ -14,5 +14,5 @@ NSURL* URLByStrippingTrackingParameters(NSURL* url);
 BOOL ShouldKeepBrowserURLInApp(NSURL* url);
 NSString* CleanedShareURLString(NSString* urlString);
 NSString* CleanedCopiedTweetURL(NSString* urlString);
-void (*OriginalPasteboardSetString)(id, SEL, NSString*);
+extern void (*OriginalPasteboardSetString)(id, SEL, NSString*);
 void BHTPasteboardSetString(id pasteboard, SEL selector, NSString* string);
