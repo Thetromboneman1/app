@@ -6,6 +6,9 @@ name: Build, sign and publish X
 # cloud Apple Development certificate, and publishes it to the neofreebird-ota
 # install page. See cloud/README.md.
 #
+# Runs on Linux: GitHub often has no Mac runner free, and then cancels the job
+# after 15 minutes.
+#
 # Start it by:
 #   - pushing a change to .github/cloud-requests/sign-x.json on any branch but
 #     main (how a Claude cloud session starts it), or
@@ -35,10 +38,9 @@ jobs:
     name: Build, sign and publish X
     # Only the owner's fork has the signing secret; never run anywhere else.
     if: github.repository_owner == 'Thetromboneman1'
-    # Apple silicon, as NeoFreeBird's own build.yml. Homebrew no longer supports
-    # Intel macOS (its openssl@3 link failed there), so don't move this to Intel.
-    runs-on: macos-latest
-    timeout-minutes: 120
+    # cloud/linux/setup-toolchain.sh installs packages for this Ubuntu version.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
     env:
       OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_CLOUD_SIGNING_TOKEN }}
       APOLLO_CLOUD_VAULT: Apollo Cloud
@@ -58,16 +60,27 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
-      - name: Install build tools, 1Password CLI and Python crypto
+      - name: Install 1Password CLI, rcodesign and Python crypto
         env:
-          HOMEBREW_NO_AUTO_UPDATE: '1'
-          HOMEBREW_NO_INSTALL_CLEANUP: '1'
+          OP_KEY_FINGERPRINT: 3FEF9748469ADBE15DA7CA80AC2D62742012EA22
+          RCODESIGN_URL: https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign%2F0.29.0/apple-codesign-0.29.0-x86_64-unknown-linux-musl.tar.gz
+          RCODESIGN_SHA256: dbe85cedd8ee4217b64e9a0e4c2aef92ab8bcaaa41f20bde99781ff02e600002
         run: |
-          brew install make ldid
-          brew install --cask 1password-cli
-          echo "$(brew --prefix make)/libexec/gnubin" >> "$GITHUB_PATH"
+          set -euo pipefail
+          curl -fsSL --retry 3 https://downloads.1password.com/linux/keys/1password.asc -o "$RUNNER_TEMP/op.asc"
+          gpg --show-keys --with-colons "$RUNNER_TEMP/op.asc" | grep -q "^fpr:.*:$OP_KEY_FINGERPRINT:"
+          sudo install -m 644 "$RUNNER_TEMP/op.asc" /etc/apt/keyrings/1password.asc
+          echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/1password.asc] https://downloads.1password.com/linux/debian/amd64 stable main" |
+            sudo tee /etc/apt/sources.list.d/1password.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq 1password-cli
+          mkdir -p "$RUNNER_TEMP/tools"
+          curl -fsSL --retry 3 "$RCODESIGN_URL" -o "$RUNNER_TEMP/rcodesign.tar.gz"
+          echo "$RCODESIGN_SHA256  $RUNNER_TEMP/rcodesign.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/rcodesign.tar.gz" -C "$RUNNER_TEMP/tools" --strip-components=1
           python3 -m venv "$RUNNER_TEMP/cloud-venv"
           "$RUNNER_TEMP/cloud-venv/bin/python" -m pip install --quiet 'cryptography>=42,<47'
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
           echo "$RUNNER_TEMP/cloud-venv/bin" >> "$GITHUB_PATH"
 
       - name: Read the request
@@ -140,10 +153,15 @@ jobs:
             fi
           done
 
+      - name: Set up the iOS toolchain
+        run: |
+          main/cloud/linux/setup-toolchain.sh "$RUNNER_TEMP/ios-tools"
+          echo "$RUNNER_TEMP/ios-tools" >> "$GITHUB_PATH"
+
       - name: Compute ffmpeg cache key
         id: ffmpeg-key
         run: |
-          echo "key=ffmpeg-stack-sdk$(xcrun --sdk iphoneos --show-sdk-version)-$(git -C main rev-parse --short HEAD:deps/ffmpeg-kit-next/upstream)-${{ hashFiles('main/deps/ffmpeg-kit-next/build-ffmpeg.sh') }}" >> "$GITHUB_OUTPUT"
+          echo "key=ffmpeg-stack-linux-sdk26.5-$(git -C main rev-parse --short HEAD:deps/ffmpeg-kit-next/upstream)-${{ hashFiles('main/deps/ffmpeg-kit-next/build-ffmpeg.sh') }}" >> "$GITHUB_OUTPUT"
 
       - name: Cache the ffmpeg stack
         uses: actions/cache@v6
@@ -162,10 +180,12 @@ jobs:
           # What build.sh --sideloaded does, without cyan: the IPA already has
           # NeoFreeBird's load commands, so the next step swaps the files instead.
           if [[ ! -f deps/ffmpeg-kit-next/build/lib/libffmpegkit.a ]]; then
-            deps/ffmpeg-kit-next/build-ffmpeg.sh
+            # OpenSSL's build would otherwise pick Ubuntu's ar and ranlib.
+            AR="$THEOS/toolchain/linux/iphone/bin/ar" RANLIB="$THEOS/toolchain/linux/iphone/bin/ranlib" \
+              deps/ffmpeg-kit-next/build-ffmpeg.sh
           fi
           rm -rf .theos
-          make SIDELOADED=1
+          make -j"$(nproc)" SIDELOADED=1
           ls -l .theos/obj/debug/*.dylib
 
       - name: Swap the new NeoFreeBird into the X IPA
@@ -183,30 +203,8 @@ jobs:
       - name: Sign the IPA
         working-directory: main
         run: |
-          set -euo pipefail
-          S="$RUNNER_TEMP/signing"
-          P12_PASSWORD="$(cat "$S/signing.p12.password")"
-          echo "::add-mask::$P12_PASSWORD"
-          KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
-          echo "::add-mask::$KEYCHAIN_PASSWORD"
-          KEYCHAIN="$RUNNER_TEMP/cloud-signing.keychain-db"
-          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-          security set-keychain-settings -lut 3600 "$KEYCHAIN"
-          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-          curl -fsSL --retry 3 https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer -o "$RUNNER_TEMP/wwdr.cer"
-          security import "$RUNNER_TEMP/wwdr.cer" -k "$KEYCHAIN" -T /usr/bin/codesign || true
-          security import "$S/signing.p12" -k "$KEYCHAIN" -P "$P12_PASSWORD" -T /usr/bin/codesign
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
-          existing=$(security list-keychains -d user | sed -e 's/^ *"//' -e 's/"$//')
-          # shellcheck disable=SC2086
-          security list-keychains -d user -s "$KEYCHAIN" $existing
-          IDENTITY="$(tr -d '[:space:]' < "$S/identity.txt")"
-          security find-identity -v -p codesigning "$KEYCHAIN" | grep -q "$IDENTITY" || {
-            echo "::error title=Signing identity missing::The certificate did not import as a usable codesigning identity."
-            exit 1
-          }
-          bash cloud/scripts/resign-ipa-codesign.sh "$RUNNER_TEMP/unsigned/unsigned.ipa" "$IDENTITY" \
-            --profile "$S/profile.mobileprovision" -o "$RUNNER_TEMP/signed.ipa"
+          python cloud/scripts/sign_ipa_linux.py --ipa "$RUNNER_TEMP/unsigned/unsigned.ipa" \
+            --signing-dir "$RUNNER_TEMP/signing" --out "$RUNNER_TEMP/signed.ipa"
           rm -f "$RUNNER_TEMP/unsigned/unsigned.ipa"
 
       - name: Publish to the install page
@@ -243,5 +241,4 @@ jobs:
       - name: Remove signing material and the IPAs
         if: always()
         run: |
-          security delete-keychain "$RUNNER_TEMP/cloud-signing.keychain-db" 2>/dev/null || true
-          rm -rf "$RUNNER_TEMP/signing" "$RUNNER_TEMP/wwdr.cer" "$RUNNER_TEMP/x" "$RUNNER_TEMP/unsigned" "$RUNNER_TEMP/signed.ipa" "$RUNNER_TEMP/x-link.txt"
+          rm -rf "$RUNNER_TEMP/signing" "$RUNNER_TEMP/x" "$RUNNER_TEMP/unsigned" "$RUNNER_TEMP/signed.ipa" "$RUNNER_TEMP/x-link.txt"

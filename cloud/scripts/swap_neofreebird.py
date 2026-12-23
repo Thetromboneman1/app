@@ -14,9 +14,9 @@ files `build.sh --sideloaded` hands to cyan.
 Like cyan, each new dylib's links into /Library/Frameworks/<X>.framework (where
 Theos links CydiaSubstrate) are pointed at @rpath/<X>.framework, and the run
 fails if any non-system library a new dylib needs is not in the app. Signing
-comes after this (resign-ipa-codesign.sh re-signs every dylib), so the
-signatures install_name_tool breaks don't matter. Needs macOS (otool,
-install_name_tool).
+comes after this (sign_ipa_linux.py re-signs every dylib), so the signatures
+install_name_tool breaks don't matter. Needs otool and install_name_tool
+(cloud/linux/setup-toolchain.sh provides LLVM's).
 """
 from __future__ import annotations
 
