@@ -46,12 +46,12 @@ static id XVHSend(id target, SEL sel) {
 }
 
 // status.entities.media, as NeoFreeBird's ••• menu reads it.
-static NSArray *XVHMediaOfStatus(id status) {
-    NSArray *media = XVHSend(XVHSend(status, @selector(entities)), @selector(media));
+static NSArray* XVHMediaOfStatus(id status) {
+    NSArray* media = XVHSend(XVHSend(status, @selector(entities)), @selector(media));
     return [media isKindOfClass:[NSArray class]] ? media : nil;
 }
 
-static BOOL XVHHasVideo(NSArray *media) {
+static BOOL XVHHasVideo(NSArray* media) {
     for (id item in media) {
         if (XVHIsVideo(item)) return YES;
     }
@@ -59,7 +59,7 @@ static BOOL XVHHasVideo(NSArray *media) {
 }
 
 // Opens NeoFreeBird's download menu for these media. NO if NeoFreeBird isn't there.
-static BOOL XVHPresentDownload(UIView *from, NSArray *media) {
+static BOOL XVHPresentDownload(UIView* from, NSArray* media) {
     static Class downloaderClass;
     static dispatch_once_t once;
     dispatch_once(&once, ^{ downloaderClass = objc_getClass("DownloadInlineButton"); });
@@ -70,7 +70,7 @@ static BOOL XVHPresentDownload(UIView *from, NSArray *media) {
     }
     // NeoFreeBird keeps one downloader per screen; it shows the download progress,
     // so it has to outlive this call. Keep one on the view's window the same way.
-    UIWindow *window = from.window;
+    UIWindow* window = from.window;
     static char kDownloaderKey;
     id downloader = window ? objc_getAssociatedObject(window, &kDownloaderKey) : nil;
     if (!downloader) {
@@ -78,7 +78,7 @@ static BOOL XVHPresentDownload(UIView *from, NSArray *media) {
         if (window) objc_setAssociatedObject(window, &kDownloaderKey, downloader, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     [[[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleMedium] impactOccurred];
-    ((void (*)(id, SEL, NSArray *))objc_msgSend)(downloader, present, media);
+    ((void (*)(id, SEL, NSArray*))objc_msgSend)(downloader, present, media);
     os_log(XVHLog(), "opened the download menu for %lu media", (unsigned long)media.count);
     return YES;
 }
@@ -86,10 +86,10 @@ static BOOL XVHPresentDownload(UIView *from, NSArray *media) {
 // The gesture we took over: later states of it (changed/ended) must not reach X,
 // which would otherwise finish a fast-forward that never started.
 static char kTakenOverKey;
-static BOOL XVHTakenOver(UIGestureRecognizer *g) {
+static BOOL XVHTakenOver(UIGestureRecognizer* g) {
     return g && [objc_getAssociatedObject(g, &kTakenOverKey) boolValue];
 }
-static void XVHSetTakenOver(UIGestureRecognizer *g, BOOL value) {
+static void XVHSetTakenOver(UIGestureRecognizer* g, BOOL value) {
     if (g) objc_setAssociatedObject(g, &kTakenOverKey, value ? @YES : nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
@@ -102,29 +102,30 @@ static Class XVHCardViewClass(void) {
     return cls;
 }
 
-static void XVHCollectCards(UIView *view, Class cardClass, NSMutableArray *out, NSUInteger depth) {
+static void XVHCollectCards(UIView* view, Class cardClass, NSMutableArray* out, NSUInteger depth) {
     if (depth > 12 || view.hidden || view.alpha < 0.01) return;
     if ([view isKindOfClass:cardClass]) {
         [out addObject:view];
         return;
     }
-    for (UIView *sub in view.subviews) XVHCollectCards(sub, cardClass, out, depth + 1);
+    for (UIView* sub in view.subviews)
+        XVHCollectCards(sub, cardClass, out, depth + 1);
 }
 
 // The post overlay that belongs to the pressed page: walk up from the pressed view
 // and take the first ancestor that holds a post overlay; if it holds several (one
 // per page), take the one that overlaps the pressed view the most on screen.
-static id XVHStatusNear(UIView *pressed) {
+static id XVHStatusNear(UIView* pressed) {
     Class cardClass = XVHCardViewClass();
     if (!cardClass || !pressed.window) return nil;
     CGRect pressedRect = [pressed convertRect:pressed.bounds toView:nil];
-    for (UIView *ancestor = pressed.superview; ancestor; ancestor = ancestor.superview) {
-        NSMutableArray *cards = [NSMutableArray array];
+    for (UIView* ancestor = pressed.superview; ancestor; ancestor = ancestor.superview) {
+        NSMutableArray* cards = [NSMutableArray array];
         XVHCollectCards(ancestor, cardClass, cards, 0);
         if (cards.count == 0) continue;
-        UIView *best = nil;
+        UIView* best = nil;
         CGFloat bestArea = -1;
-        for (UIView *card in cards) {
+        for (UIView* card in cards) {
             if (!card.window) continue;
             CGRect overlap = CGRectIntersection([card convertRect:card.bounds toView:nil], pressedRect);
             CGFloat area = CGRectIsNull(overlap) ? 0 : overlap.size.width * overlap.size.height;
@@ -142,8 +143,8 @@ static id XVHStatusNear(UIView *pressed) {
     return nil;
 }
 
-static BOOL XVHHandleViewerPress(UIView *plugin, UILongPressGestureRecognizer *g) {
-    NSArray *media = XVHMediaOfStatus(XVHStatusNear(plugin));
+static BOOL XVHHandleViewerPress(UIView* plugin, UILongPressGestureRecognizer* g) {
+    NSArray* media = XVHMediaOfStatus(XVHStatusNear(plugin));
     if (!XVHHasVideo(media)) {
         os_log(XVHLog(), "full-screen hold: no video post found, keeping X's behaviour");
         return NO;
@@ -154,11 +155,11 @@ static BOOL XVHHandleViewerPress(UIView *plugin, UILongPressGestureRecognizer *g
 // One original IMP per plugin class (both have their own -handleLongPress:).
 static IMP sOrigFastForward, sOrigSettings;
 
-static void XVHViewerHold(id self, SEL _cmd, UILongPressGestureRecognizer *g, IMP orig) {
-    UIGestureRecognizer *gesture = [g isKindOfClass:[UIGestureRecognizer class]] ? g : nil;
+static void XVHViewerHold(id self, SEL _cmd, UILongPressGestureRecognizer* g, IMP orig) {
+    UIGestureRecognizer* gesture = [g isKindOfClass:[UIGestureRecognizer class]] ? g : nil;
     if (gesture.state == UIGestureRecognizerStateBegan) {
         XVHSetTakenOver(gesture, NO);
-        if ([self isKindOfClass:[UIView class]] && XVHHandleViewerPress(self, (UILongPressGestureRecognizer *)gesture)) {
+        if ([self isKindOfClass:[UIView class]] && XVHHandleViewerPress(self, (UILongPressGestureRecognizer*)gesture)) {
             XVHSetTakenOver(gesture, YES);
             return;
         }
@@ -177,13 +178,13 @@ static void XVHSettingsHold(id self, SEL _cmd, id g) { XVHViewerHold(self, _cmd,
 static IMP sOrigInlineHold;
 
 static void XVHInlineHold(id self, SEL _cmd) {
-    UIGestureRecognizer *gesture = XVHSend(self, @selector(longPressGestureRecognizer));
+    UIGestureRecognizer* gesture = XVHSend(self, @selector(longPressGestureRecognizer));
     if (![gesture isKindOfClass:[UIGestureRecognizer class]]) gesture = nil;
     if (gesture.state == UIGestureRecognizerStateBegan) {
         XVHSetTakenOver(gesture, NO);
         id source = XVHSend(XVHSend(self, @selector(viewModel)), @selector(playerSessionSource));
         id media = XVHSend(XVHSend(source, @selector(primaryMediaInfo)), @selector(mediaEntity));
-        if (XVHIsVideo(media) && XVHPresentDownload(self, @[ media ])) {
+        if (XVHIsVideo(media) && XVHPresentDownload(self, @[media])) {
             XVHSetTakenOver(gesture, YES);
             return;
         }
@@ -197,7 +198,7 @@ static void XVHInlineHold(id self, SEL _cmd) {
 
 #pragma mark - Install
 
-static void XVHSwizzle(const char *className, SEL sel, IMP replacement, IMP *original) {
+static void XVHSwizzle(const char* className, SEL sel, IMP replacement, IMP* original) {
     Class cls = objc_getClass(className);
     Method m = cls ? class_getInstanceMethod(cls, sel) : NULL;
     if (!m) {
