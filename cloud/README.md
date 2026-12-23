@@ -40,6 +40,11 @@ Run workflow. The run's summary has the install page,
 `https://neofreebird-ota.<workers subdomain>.workers.dev/install`, behind the
 owner's Cloudflare sign-in.
 
+Delete the installed X before tapping Install. With a copy already installed, iOS
+shows the prompt, starts the download and drops it after a few MB without an
+error. That happened with Mac-signed and Linux-signed builds, and with a higher
+build number. The cause isn't known; the phone's own log would show it.
+
 The IPA link is sealed so it never appears in this public repo or its logs:
 
 ```sh

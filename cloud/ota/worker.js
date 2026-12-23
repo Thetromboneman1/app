@@ -177,7 +177,7 @@ async function page(req, env, base) {
   }
   const html = '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Install X</title>'
     + "<style>body{font:17px -apple-system,system-ui;margin:0;padding:32px 16px;text-align:center;background:#fff;color:#111}@media(prefers-color-scheme:dark){body{background:#000;color:#eee}}section{margin:0 auto 36px;max-width:420px}h2{margin-bottom:4px}a{display:inline-block;margin-top:12px;padding:14px 28px;border-radius:12px;background:#ff4500;color:#fff;text-decoration:none;font-weight:600}p{color:#888;margin:4px 0}</style>"
-    + (rows || "<p>Nothing uploaded yet.</p>") + "<p>Installs over the existing app and keeps its data.<br>Buttons work for 2 hours; reload the page for fresh ones.</p>";
+    + (rows || "<p>Nothing uploaded yet.</p>") + "<p>Delete the installed copy first: iOS stops the download when one is there.<br>Deleting it signs you out and erases its settings.<br>Buttons work for 2 hours; reload the page for fresh ones.</p>";
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "referrer-policy": "no-referrer" } });
 }
 
