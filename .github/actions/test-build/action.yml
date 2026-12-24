@@ -1,25 +1,8 @@
 name: Build tests
-description: Set up Theos and the SDKs, then build the raw tweak.
+description: Set up Theos, the SDKs and the Linux iOS toolchain, then build the raw tweak.
 runs:
   using: composite
   steps:
-    - name: Verify Apple toolchain
-      shell: bash
-      working-directory: main
-      run: |
-        xcrun --sdk macosx --find clang
-        xcrun --sdk macosx --show-sdk-path
-
-    - name: Install Dependencies
-      shell: bash
-      run: brew install make dpkg ldid
-      env:
-        HOMEBREW_NO_ASK: "1"
-
-    - name: Add GNU Make to PATH
-      shell: bash
-      run: echo "$(brew --prefix make)/libexec/gnubin" >> "$GITHUB_PATH"
-
     - name: Download Theos
       uses: actions/checkout@v6
       with:
@@ -59,12 +42,19 @@ runs:
           fi
         done
 
+    - name: Set Up the iOS Toolchain
+      shell: bash
+      run: |
+        main/cloud/linux/setup-toolchain.sh "$RUNNER_TEMP/ios-tools"
+        echo "$RUNNER_TEMP/ios-tools" >> "$GITHUB_PATH"
+
+    # The same key as sign-x.yml, so the two share the cache.
     - name: Compute ffmpeg Cache Key
       id: ffmpeg-key
       shell: bash
       working-directory: main
       run: |
-        echo "key=ffmpeg-stack-sdk$(xcrun --sdk iphoneos --show-sdk-version)-$(git rev-parse --short HEAD:deps/ffmpeg-kit-next/upstream)-${{ hashFiles('main/deps/ffmpeg-kit-next/build-ffmpeg.sh') }}" >> "$GITHUB_OUTPUT"
+        echo "key=ffmpeg-stack-linux-sdk26.5-$(git rev-parse --short HEAD:deps/ffmpeg-kit-next/upstream)-${{ hashFiles('main/deps/ffmpeg-kit-next/build-ffmpeg.sh') }}" >> "$GITHUB_OUTPUT"
 
     - name: ffmpeg Stack Caching
       uses: actions/cache@v6
@@ -79,10 +69,12 @@ runs:
       working-directory: main
       run: |
         if [[ ! -f deps/ffmpeg-kit-next/build/lib/libffmpegkit.a ]]; then
-          ./deps/ffmpeg-kit-next/build-ffmpeg.sh
+          # OpenSSL's build would otherwise pick Ubuntu's ar and ranlib.
+          AR="$THEOS/toolchain/linux/iphone/bin/ar" RANLIB="$THEOS/toolchain/linux/iphone/bin/ranlib" \
+            ./deps/ffmpeg-kit-next/build-ffmpeg.sh
         fi
 
     - name: Run Build Tests
       shell: bash
       working-directory: main
-      run: make clean && make SIDELOADED=1
+      run: make clean && make -j"$(nproc)" SIDELOADED=1

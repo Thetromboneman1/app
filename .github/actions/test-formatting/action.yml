@@ -5,9 +5,10 @@ runs:
   steps:
     - name: Install clang-format
       shell: bash
-      run: brew install clang-format
-      env:
-        HOMEBREW_NO_ASK: "1"
+      run: |
+        python3 -m venv "$RUNNER_TEMP/clang-format"
+        "$RUNNER_TEMP/clang-format/bin/pip" install --quiet clang-format==23.1.8
+        echo "$RUNNER_TEMP/clang-format/bin" >> "$GITHUB_PATH"
 
     - name: Run Formatting Tests
       shell: bash
