@@ -3,12 +3,17 @@ description: Validate localization files and run terminology tests.
 runs:
   using: composite
   steps:
-    - name: Verify Apple toolchain
+    - name: Cache GNUstep
+      uses: actions/cache@v6
+      with:
+        path: gnustep
+        key: gnustep-ubuntu-24.04-${{ hashFiles('main/cloud/linux/setup-tests.sh') }}
+
+    - name: Set Up the Linux Test Tools
       shell: bash
-      working-directory: main
       run: |
-        xcrun --sdk macosx --find clang
-        xcrun --sdk macosx --show-sdk-path
+        main/cloud/linux/setup-tests.sh gnustep
+        echo "$GITHUB_WORKSPACE/gnustep/shims" >> "$GITHUB_PATH"
 
     - name: Run Localization Tests
       shell: bash
