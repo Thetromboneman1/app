@@ -11,9 +11,9 @@ permissions:
 jobs:
   tests:
     name: ${{ matrix.name }}
-    # GitHub often has no Apple silicon Mac free and then cancels the job. Only the
-    # localization tests need macOS (plutil, Foundation), and any Mac will do.
-    runs-on: ${{ matrix.runner }}
+    # Not macOS: GitHub often has no Mac free, Intel or Apple silicon, and then
+    # cancels the job after about 15 minutes.
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -21,13 +21,10 @@ jobs:
         include:
           - check: localization
             name: Localization
-            runner: macos-15-intel
           - check: formatting
             name: Formatting
-            runner: ubuntu-24.04
           - check: build
             name: Build
-            runner: ubuntu-24.04
 
     steps:
       # Each matrix job checks out the same workflow commit on its own runner.
