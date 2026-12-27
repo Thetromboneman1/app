@@ -91,6 +91,8 @@ static NSDictionary<NSString*, NSDictionary*>* BHTSettingsPages(void) {
                       @"default": @YES},
                     @{@"key": @"hide_timeline_prompts",
                       @"default": @YES},
+                    @{@"key": @"hide_new_posts_pill",
+                      @"default": @NO},
                     @{@"key": @"default_following",
                       @"default": @YES},
                     @{@"key": @"hide_videos_for_you",
@@ -159,6 +161,11 @@ static NSDictionary<NSString*, NSDictionary*>* BHTSettingsPages(void) {
                     @{
                         @"key": @"hide_grok_create",
                         @"default": @YES,
+                        @"type": @"toggle"
+                    },
+                    @{
+                        @"key": @"hide_grok_bot_chat",
+                        @"default": @NO,
                         @"type": @"toggle"
                     },
                     @{

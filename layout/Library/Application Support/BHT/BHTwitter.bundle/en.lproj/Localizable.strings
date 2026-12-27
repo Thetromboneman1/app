@@ -50,6 +50,8 @@
 "HIDE_WHO_TO_FOLLOW_DETAIL" = "Remove follow suggestions.";
 "HIDE_TIMELINE_PROMPTS_TITLE" = "No timeline prompts";
 "HIDE_TIMELINE_PROMPTS_DETAIL" = "Remove banners like 'Add contacts'.";
+"HIDE_NEW_POSTS_PILL_TITLE" = "Hide the 'New posts' button";
+"HIDE_NEW_POSTS_PILL_DETAIL" = "Hides the button at the top of the timeline that jumps to new posts.";
 "DEFAULT_FOLLOWING_TITLE" = "Default to 'Following'";
 "DEFAULT_FOLLOWING_DETAIL" = "Always open the app to 'Following' instead of 'For you'.";
 "HIDE_VIDEOS_FOR_YOU_TITLE" = "Hide 'Videos for you'";
@@ -89,6 +91,8 @@
 "HIDE_GROK_SIDEBAR_TITLE" = "Hide Grok in sidebar";
 "HIDE_GROK_CREATE_TITLE" = "Hide Grok creation buttons";
 "HIDE_GROK_CREATE_DETAIL" = "Removes the options to create or edit images and videos with Grok.";
+"HIDE_GROK_BOT_CHAT_TITLE" = "Hide Grok Bot in Chat";
+"HIDE_GROK_BOT_CHAT_DETAIL" = "Removes the Grok Bot pinned at the top of Chat. Restart the app to apply.";
 "DISABLE_AUTO_TRANSLATE_TITLE" = "Disable auto translate";
 "DISABLE_AUTO_TRANSLATE_DETAIL" = "Never translate posts or bios automatically.";
 
