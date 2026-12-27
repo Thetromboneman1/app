@@ -139,6 +139,13 @@ NSArray<BHTFeatureSwitchRule*>* BHTFeatureSwitchRules(void) {
             ],
                              @NO),
 
+            // Grok Bot, which X pins to the top of Chat.
+            BHTSettingSwitches(@[
+                @"xchat_grok_bots",
+                @"xchat_grok_bots_connect_on_start",
+            ],
+                               @"hide_grok_bot_chat", @NO, nil),
+
             // Session token appended to shared/copied links (&t=)
             BHTFixedSwitches(@[
                 @"rehire_share_update_url_enabled",
