@@ -236,6 +236,23 @@ NSArray<BHTFeatureSwitchRule*>* BHTFeatureSwitchRules(void) {
             ],
                                @"liquid_glass", @YES, @NO),
 
+            // X starts videos below their best quality and caps the bitrate of
+            // autoplaying ones at 2.5 Mbps.
+            BHTSettingSwitches(@[
+                @"ios_tav_start_bitrate_cap_inline_enabled",
+                @"ios_tav_start_bitrate_cap_immersive_enabled",
+            ],
+                               @"auto_highest_load", @NO, nil),
+            BHTSettingSwitches(@[
+                @"ios_tav_immersive_vod_raised_max_resolution_enabled",
+            ],
+                               @"auto_highest_load", @YES, nil),
+            BHTSettingSwitches(@[
+                @"ios_tav_autoplay_bitrate_for_high_quality",
+                @"ios_tav_autoplay_bitrate_for_high_quality_on_wifi",
+            ],
+                               @"auto_highest_load", @(50000000.0), nil),
+
             // Video captions
             BHTSettingSwitches(@[
                 @"ios_tav_default_closed_captions_enabled",
