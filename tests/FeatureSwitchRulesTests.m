@@ -68,6 +68,14 @@ static BHTFeatureSwitchRule* RuleForKey(NSString* key) {
     return nil;
 }
 
+static void AssertSetting(NSString* key, NSString* setting, id enabledValue) {
+    BHTFeatureSwitchRule* rule = RuleForKey(key);
+    assert([rule.setting isEqual:setting]);
+    assert([rule.enabledValue isEqual:enabledValue]);
+    // Off leaves X's own value alone.
+    assert(!rule.disabledValue);
+}
+
 int main(void) {
     @autoreleasepool {
         // Sharing a photo to Messages must not add X's "From <post link>" item,
@@ -76,6 +84,42 @@ int main(void) {
         assert(linkBack);
         assert(linkBack.policy == BHTFeatureSwitchPolicySetting && !linkBack.setting);
         assert([linkBack.enabledValue isEqual:@NO]);
+
+        // The refresh X shows on launch stays at X's default, off (#341).
+        BHTFeatureSwitchRule* bootRefresh =
+            RuleForKey(@"ios_home_timeline_visible_first_boot_refresh_enabled");
+        assert(!bootRefresh.setting && [bootRefresh.enabledValue isEqual:@NO]);
+
+        // High-quality media also lifts X's caps on the quality videos start at (#444).
+        AssertSetting(@"ios_tav_start_bitrate_cap_inline_enabled", @"auto_highest_load", @NO);
+        AssertSetting(@"ios_tav_start_bitrate_cap_immersive_enabled", @"auto_highest_load", @NO);
+        AssertSetting(@"ios_tav_immersive_vod_raised_max_resolution_enabled", @"auto_highest_load",
+                      @YES);
+        for (NSString* key in @[
+                 @"ios_tav_autoplay_bitrate_for_high_quality",
+                 @"ios_tav_autoplay_bitrate_for_high_quality_on_wifi",
+             ]) {
+            BHTFeatureSwitchRule* rule = RuleForKey(key);
+            assert([rule.setting isEqual:@"auto_highest_load"] && !rule.disabledValue);
+            // Well above X's 2.5 Mbps.
+            assert([rule.enabledValue doubleValue] >= 25000000);
+        }
+
+        // Hiding Grok Bot in Chat (#427).
+        AssertSetting(@"xchat_grok_bots", @"hide_grok_bot_chat", @NO);
+        AssertSetting(@"xchat_grok_bots_connect_on_start", @"hide_grok_bot_chat", @NO);
+
+        // A key in two rules only ever gets the first one's value.
+        NSMutableSet* seen = [NSMutableSet set];
+        for (BHTFeatureSwitchRule* rule in BHTFeatureSwitchRules()) {
+            for (NSString* key in rule.keys) {
+                if ([seen containsObject:key]) {
+                    fprintf(stderr, "%s is in two rules\n", key.UTF8String);
+                    assert(NO);
+                }
+                [seen addObject:key];
+            }
+        }
         puts("Feature switch rule tests passed.");
     }
 }
