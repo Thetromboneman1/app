@@ -1,20 +1,21 @@
 # Cloud build, sign and install (this fork only)
 
-This fork adds a workflow that builds NeoFreeBird with two extra fixes, puts it
-into the owner's X IPA, signs it with the owner's cloud Apple Development
-certificate and publishes it to a private install page. Nothing here changes
-how upstream NeoFreeBird builds.
+This fork adds a workflow that builds NeoFreeBird, puts it into an X IPA, signs
+it with the owner's cloud Apple Development certificate and publishes it to a
+private install page. The app is NeoFreeBird/app's `v7` plus the sharing changes
+in the first three rows below, and nothing else.
 
 | Path | What it is |
 |------|-----------|
 | `src/Reborn/RebornShareMediaOnly.m` | Shares from X show only the post's picture or video in Messages (no name/likes caption or X link card) |
 | `ios_photo_share_link_back_enabled` in `src/Hooks/FeatureSwitches/FeatureSwitchRules.m` | Turned off, so sharing a photo sends only the photo. X otherwise adds "From <post link>" in Messages and Mail, which previews as a second picture |
-| `src/Reborn/RebornHoldVideoDownload.m` | Press and hold a video (full screen or in the timeline) to get NeoFreeBird's download options, like holding a photo |
+| `CleanedShareURLString` in `src/Hooks/WebLinks/WebLinks.m` | Drops everything after `?` in shared and copied post and profile links, since X's tracking parameters have random names |
 | `.github/workflows/sign-x.yml` | Build NeoFreeBird, swap it into the X IPA, sign, publish |
-| `.github/cloud-requests/sign-x.json` | The request: sealed IPA link, install slot, title, note, worker |
+| `.github/cloud-requests/sign-x.json` | The request: IPA link, install slot, title, note, worker |
 | `cloud/scripts/swap_neofreebird.py` | Replaces the NeoFreeBird files inside an X IPA that already has NeoFreeBird |
 | `cloud/scripts/asc_signing.py` | Gets the certificate and profile from the Apollo Cloud vault (renews them through App Store Connect) |
 | `cloud/linux/setup-toolchain.sh` | Sets up clang, lld and the iOS SDK tools on Ubuntu, so the build needs no Mac |
+| `cloud/linux/upstream-clang.patch` | Two spots in upstream's source compile only with Apple's clang; `setup-toolchain.sh` applies this to the build's checkout. It changes no behaviour |
 | `cloud/linux/setup-tests.sh` + `cloud/linux/tests/` | Lets `test.sh` run on Ubuntu with GNUstep, so the v7 tests need no Mac |
 | `cloud/scripts/sign_ipa_linux.py` | Signs the app, its extensions and every dylib with `rcodesign`, then checks every signature |
 | `cloud/scripts/resign-ipa-codesign.sh` | The same signing with Apple's `codesign`, for use on a Mac |
@@ -46,13 +47,14 @@ shows the prompt, starts the download and drops it after a few MB without an
 error. That happened with Mac-signed and Linux-signed builds, and with a higher
 build number. The cause isn't known; the phone's own log would show it.
 
-The IPA link is sealed so it never appears in this public repo or its logs:
+The request takes one of upstream's release IPAs as `url`, with its `sha256`. Any
+other link must be sealed, so it never appears in this public repo or its logs:
 
 ```sh
 echo '<link>' | python3 cloud/scripts/sealed_link.py seal --pubkey <Sign IPA public key>
 ```
 
-Put the output in `url_sealed`. The IPA must be X with NeoFreeBird already
+Put the output in `url_sealed`, in place of `url`. The IPA must be X with NeoFreeBird already
 injected (its load commands and CydiaSubstrate.framework are reused); the
 workflow replaces only NeoFreeBird's files.
 

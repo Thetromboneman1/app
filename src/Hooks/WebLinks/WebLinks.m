@@ -206,8 +206,6 @@ NSString* CleanedCopiedTweetURL(NSString* urlString) {
     return CleanedShareURLString(urlString);
 }
 
-void (*OriginalPasteboardSetString)(id, SEL, NSString*);
-
 void BHTPasteboardSetString(id pasteboard, SEL selector, NSString* string) {
     NSString* cleaned = CleanedCopiedTweetURL(string);
     OriginalPasteboardSetString(pasteboard, selector, cleaned);

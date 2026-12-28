@@ -1,0 +1,49 @@
+diff --git a/src/Core/BHTSettingsTransfer.m b/src/Core/BHTSettingsTransfer.m
+index 2b286f5..f2e2092 100644
+--- a/src/Core/BHTSettingsTransfer.m
++++ b/src/Core/BHTSettingsTransfer.m
+@@ -33,10 +33,6 @@ static NSString* const kVisibleTabsKey = @"bh_tabs_visible";
+ static NSString* const kAppIconKey = @"bh_last_selected_app_icon";
+ static NSString* const kPrimaryIconSentinel = @"PrimaryIcon";
+ 
+-static NSArray* skippedKeys = @[@"custom_send_sound_name",
+-                                @"custom_refresh_pull_sound_name",
+-                                @"custom_refresh_pop_sound_name"];
+-
+ // The tab registry (every tab seen on this device) is deliberately absent: it
+ // is captured metadata, not a choice, and is rebuilt on launch.
+ static NSDictionary<NSString*, Class>* BHTExtraTransferableKeys(void) {
+@@ -58,6 +54,9 @@ static NSDictionary<NSString*, Class>* BHTTransferableKeyClasses(void) {
+     static NSDictionary<NSString*, Class>* classes;
+     static dispatch_once_t onceToken;
+     dispatch_once(&onceToken, ^{
++        NSArray* skippedKeys = @[@"custom_send_sound_name",
++                                 @"custom_refresh_pull_sound_name",
++                                 @"custom_refresh_pop_sound_name"];
+         NSMutableDictionary<NSString*, Class>* map = [NSMutableDictionary dictionary];
+         for (NSString* key in [BHTSettings allPreferenceKeys]) {
+             if (![skippedKeys containsObject:key]) {
+diff --git a/src/Hooks/WebLinks/WebLinks.h b/src/Hooks/WebLinks/WebLinks.h
+index 8c17dbe..e5cfdc2 100644
+--- a/src/Hooks/WebLinks/WebLinks.h
++++ b/src/Hooks/WebLinks/WebLinks.h
+@@ -14,5 +14,5 @@ NSURL* URLByStrippingTrackingParameters(NSURL* url);
+ BOOL ShouldKeepBrowserURLInApp(NSURL* url);
+ NSString* CleanedShareURLString(NSString* urlString);
+ NSString* CleanedCopiedTweetURL(NSString* urlString);
+-void (*OriginalPasteboardSetString)(id, SEL, NSString*);
++extern void (*OriginalPasteboardSetString)(id, SEL, NSString*);
+ void BHTPasteboardSetString(id pasteboard, SEL selector, NSString* string);
+diff --git a/src/Hooks/WebLinks/WebLinks.m b/src/Hooks/WebLinks/WebLinks.m
+index 9b50d41..fcfe2d1 100644
+--- a/src/Hooks/WebLinks/WebLinks.m
++++ b/src/Hooks/WebLinks/WebLinks.m
+@@ -212,6 +212,8 @@ NSString* CleanedCopiedTweetURL(NSString* urlString) {
+     return CleanedShareURLString(urlString);
+ }
+ 
++void (*OriginalPasteboardSetString)(id, SEL, NSString*);
++
+ void BHTPasteboardSetString(id pasteboard, SEL selector, NSString* string) {
+     NSString* cleaned = CleanedCopiedTweetURL(string);
+     OriginalPasteboardSetString(pasteboard, selector, cleaned);

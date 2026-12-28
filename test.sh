@@ -35,10 +35,6 @@ xcrun --sdk macosx clang -fobjc-arc -fblocks -Isrc \
 
 xcrun --sdk macosx clang -Isrc -framework CoreGraphics \
     tests/TimelineLayoutTests.c -o "$TEST_DIR/TimelineLayoutTests"
-
-xcrun --sdk macosx clang -Isrc \
-    tests/ImmersiveCardBufferTests.c -o "$TEST_DIR/ImmersiveCardBufferTests"
-"$TEST_DIR/ImmersiveCardBufferTests"
 "$TEST_DIR/TimelineLayoutTests"
 
 xcrun --sdk macosx clang -fobjc-arc -fblocks -Isrc -framework Foundation \

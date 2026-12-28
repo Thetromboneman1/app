@@ -1,8 +1,9 @@
 {
-  "requested_at": "2026-12-27T22:07:05Z",
-  "url_sealed": "v1.TpsIeISybcyba9qsHNrZA0cvm2DN8VVyM8z86epzm1no0sdB9jTkAnEcmuHLiP07tG-y2p8yeeAreDZLY1_wzhLMN7Ao1qF0zaEk1aZDpR9RUcoAf4okSkwq7ecG8sDxeQ3uy5sIlUxu8xJuYL3o8keKn3qoCQE0uUb048NhRW2sELyNVDrFkVXZ9pbZSDE",
+  "requested_at": "2026-12-28T02:39:06Z",
+  "url": "https://github.com/NeoFreeBird/app/releases/download/v7.5.0/NeoFreeBird-sideloaded-Twitter_7.5.0_12.53.ipa",
+  "sha256": "b42f7a585ea590832fa28b77b30c05646177eac1528db24f75938b282a8cd3b7",
   "slug": "x",
   "title": "X",
-  "note": "X 12.53: video viewer ads, New posts button, video start quality, link tracking, launch refresh fixes; option to hide Grok Bot in Chat",
+  "note": "X 12.53 with NeoFreeBird 7.5.0 from upstream v7 (04a0c26), plus the share cleanup, photo From link fix and link tracking removal",
   "worker": "neofreebird-ota"
 }

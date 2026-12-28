@@ -385,7 +385,7 @@
 - (void)didMoveToWindow {
     %orig;
 
-    if ([BHTSettings boolForKey:@"hide_new_posts_pill"]) {
+    if ([BHTSettings boolForKey:@"hide_timeline_prompts"]) {
         self.userInteractionEnabled = NO;
         self.hidden = YES;
         self.alpha = 0.0;
