@@ -1,9 +1,9 @@
 {
-  "requested_at": "2026-12-28T02:15:14Z",
+  "requested_at": "2026-12-28T02:39:06Z",
   "url": "https://github.com/NeoFreeBird/app/releases/download/v7.5.0/NeoFreeBird-sideloaded-Twitter_7.5.0_12.53.ipa",
   "sha256": "b42f7a585ea590832fa28b77b30c05646177eac1528db24f75938b282a8cd3b7",
   "slug": "x",
   "title": "X",
-  "note": "X 12.53 with NeoFreeBird 7.5.0 from upstream v7 (04a0c26), none of the fork's changes",
+  "note": "X 12.53 with NeoFreeBird 7.5.0 from upstream v7 (04a0c26), plus the share cleanup, photo From link fix and link tracking removal",
   "worker": "neofreebird-ota"
 }

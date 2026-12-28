@@ -1,9 +1,10 @@
 name: Build, sign and publish X
 
-# Builds NeoFreeBird from this checkout, whose app source is upstream's, swaps it
-# into an X + NeoFreeBird IPA in place of the NeoFreeBird it came with, signs the
-# result with the owner's cloud Apple Development certificate, and publishes it to
-# the neofreebird-ota install page. See cloud/README.md.
+# Builds NeoFreeBird from this checkout (upstream plus this fork's sharing
+# changes), swaps it into an X + NeoFreeBird IPA in place of the NeoFreeBird it
+# came with, signs the result with the owner's cloud Apple Development
+# certificate, and publishes it to the neofreebird-ota install page. See
+# cloud/README.md.
 #
 # Runs on Linux: GitHub often has no Mac runner free, and then cancels the job
 # after 15 minutes.
@@ -243,7 +244,7 @@ jobs:
           print(f"## {os.environ['SIGN_TITLE']} built, signed and published\n")
           print(f"**Install page:** {sys.argv[2]}\n")
           print(f"- App: {app['title']} {app['version']} ({app['bundle_id']})")
-          print(f"- NeoFreeBird: {nfb.group(1) if nfb else '?'} (upstream source), built at {os.environ['GITHUB_SHA'][:7]}")
+          print(f"- NeoFreeBird: {nfb.group(1) if nfb else '?'} (upstream v7 plus this fork's sharing changes), built at {os.environ['GITHUB_SHA'][:7]}")
           print(f"- Install worker: {os.environ['SIGN_WORKER']}, slot {os.environ['SIGN_SLUG']}")
           print(f"- Certificate expires: {(s.get('certificate_expires') or '?')[:10]} (renewed automatically)")
           print(f"- Profile: app ID {s['profile_app_id']}, {s['profile_devices']} device(s), expires {(s.get('profile_expires') or '?')[:10]}")

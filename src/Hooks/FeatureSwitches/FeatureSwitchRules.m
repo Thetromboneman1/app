@@ -145,6 +145,13 @@ NSArray<BHTFeatureSwitchRule*>* BHTFeatureSwitchRules(void) {
             ],
                              @NO),
 
+            // Sharing a photo to Messages or Mail also sends "From <post link>", which
+            // Messages previews as a second copy of the photo with a caption.
+            BHTFixedSwitches(@[
+                @"ios_photo_share_link_back_enabled",
+            ],
+                             @NO),
+
             // Click IDs on promoted links, and loading card links in the background
             // before they're tapped (LinkTracking.x).
             BHTSettingSwitches(@[

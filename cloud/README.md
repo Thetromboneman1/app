@@ -2,11 +2,14 @@
 
 This fork adds a workflow that builds NeoFreeBird, puts it into an X IPA, signs
 it with the owner's cloud Apple Development certificate and publishes it to a
-private install page. The app itself is upstream's: `src/`, `layout/`, `tests/`
-and `Makefile` match NeoFreeBird/app's `v7`.
+private install page. The app is NeoFreeBird/app's `v7` plus the sharing changes
+in the first three rows below, and nothing else.
 
 | Path | What it is |
 |------|-----------|
+| `src/Reborn/RebornShareMediaOnly.m` | Shares from X show only the post's picture or video in Messages (no name/likes caption or X link card) |
+| `ios_photo_share_link_back_enabled` in `src/Hooks/FeatureSwitches/FeatureSwitchRules.m` | Turned off, so sharing a photo sends only the photo. X otherwise adds "From <post link>" in Messages and Mail, which previews as a second picture |
+| `CleanedShareURLString` in `src/Hooks/WebLinks/WebLinks.m` | Drops everything after `?` in shared and copied post and profile links, since X's tracking parameters have random names |
 | `.github/workflows/sign-x.yml` | Build NeoFreeBird, swap it into the X IPA, sign, publish |
 | `.github/cloud-requests/sign-x.json` | The request: IPA link, install slot, title, note, worker |
 | `cloud/scripts/swap_neofreebird.py` | Replaces the NeoFreeBird files inside an X IPA that already has NeoFreeBird |

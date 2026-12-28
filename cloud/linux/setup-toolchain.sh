@@ -84,7 +84,7 @@ obj="$(mktemp -d)/os_version_check.o"
 "$LLVM_BIN/llvm-ar" rcs "${obj%.o}.a" "$obj"
 "${sudo[@]}" install -D -m 644 "${obj%.o}.a" "$RT/libclang_rt.ios.a"
 
-# The app's source is upstream's, unchanged. Two spots in it compile only with
+# Two spots in upstream's source, left as upstream has them, compile only with
 # Apple's clang, so this checkout gets a patch that changes no behaviour. If
 # upstream edits those spots, this stops the build rather than skipping it.
 REPO="$(cd "$HERE/../.." && pwd)"
