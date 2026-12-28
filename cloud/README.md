@@ -67,6 +67,14 @@ To move to a new release, change `tag`, `asset` and `sha256` in
 `cloud/scripts/thin_ipa.py` first drops the arm64e slice of YouTube's one fat
 library, because `sign_ipa_linux.py` accepts thin arm64 files only.
 
+## TikTok (RXTikTok)
+
+`.github/workflows/sign-tiktok.yml` signs a TikTok IPA that already has RXTikTok
+in it and publishes it to `https://tiktok-ota.<workers subdomain>.workers.dev/install`.
+For a new version, seal its link as above and change `url_sealed`, `sha256` and
+`note` in `.github/cloud-requests/sign-tiktok.json` on any branch but `main`.
+It never touches the older `rxtiktok-ota` page.
+
 ## Safety
 
 - The workflow runs only on push or a manual run, which need write access to
