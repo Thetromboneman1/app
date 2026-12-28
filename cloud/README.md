@@ -58,6 +58,15 @@ Put the output in `url_sealed`, in place of `url`. The IPA must be X with NeoFre
 injected (its load commands and CydiaSubstrate.framework are reused); the
 workflow replaces only NeoFreeBird's files.
 
+## YouTube (YTKACE)
+
+`.github/workflows/sign-ytkace.yml` signs a release IPA from itzzace/ytkace and
+publishes it to its own page, `https://ytkace-ota.<workers subdomain>.workers.dev/install`.
+To move to a new release, change `tag`, `asset` and `sha256` in
+`.github/cloud-requests/sign-ytkace.json` on any branch but `main`.
+`cloud/scripts/thin_ipa.py` first drops the arm64e slice of YouTube's one fat
+library, because `sign_ipa_linux.py` accepts thin arm64 files only.
+
 ## Safety
 
 - The workflow runs only on push or a manual run, which need write access to
