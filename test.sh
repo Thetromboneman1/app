@@ -4,8 +4,9 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
-if [[ "$(uname -s)" != Darwin ]] || ! command -v xcrun >/dev/null 2>&1; then
-    echo "Error: these tests require macOS and Apple command-line tools (xcrun)." >&2
+if ! command -v xcrun >/dev/null 2>&1 || ! command -v plutil >/dev/null 2>&1; then
+    echo "Error: these tests require macOS and Apple command-line tools (xcrun)," >&2
+    echo "or the Linux stand-ins from cloud/linux/setup-tests.sh." >&2
     exit 1
 fi
 

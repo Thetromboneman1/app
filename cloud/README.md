@@ -15,6 +15,7 @@ how upstream NeoFreeBird builds.
 | `cloud/scripts/swap_neofreebird.py` | Replaces the NeoFreeBird files inside an X IPA that already has NeoFreeBird |
 | `cloud/scripts/asc_signing.py` | Gets the certificate and profile from the Apollo Cloud vault (renews them through App Store Connect) |
 | `cloud/linux/setup-toolchain.sh` | Sets up clang, lld and the iOS SDK tools on Ubuntu, so the build needs no Mac |
+| `cloud/linux/setup-tests.sh` + `cloud/linux/tests/` | Lets `test.sh` run on Ubuntu with GNUstep, so the v7 tests need no Mac |
 | `cloud/scripts/sign_ipa_linux.py` | Signs the app, its extensions and every dylib with `rcodesign`, then checks every signature |
 | `cloud/scripts/resign-ipa-codesign.sh` | The same signing with Apple's `codesign`, for use on a Mac |
 | `cloud/scripts/ota_publish.py` + `cloud/ota/worker.js` | Deploys the `neofreebird-ota` install worker and uploads the build, then downloads it back and checks every byte |
@@ -65,5 +66,6 @@ workflow replaces only NeoFreeBird's files.
 - Upstream's own workflows (`build.yml` and `release.yml`) are unchanged. Don't
   run them with "Upload IPA as artifact (Public)" for a build containing X.
 
-Tests: `python3 cloud/tests/swap_neofreebird_test.py` and
-`python3 cloud/tests/sign_ipa_linux_test.py`.
+Tests: `python3 cloud/tests/swap_neofreebird_test.py`,
+`python3 cloud/tests/sign_ipa_linux_test.py` and
+`python3 cloud/tests/lint_strings_test.py`.
