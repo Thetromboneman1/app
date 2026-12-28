@@ -251,7 +251,7 @@ def app_slots(slug: str, worker: str = WORKER) -> str:
 
 
 def deploy(cf: Cloudflare, account: str, state: dict, team: str, aud: str, slug: str = SLUG,
-           worker: str = WORKER) -> None:
+           worker: str = WORKER, page: dict[str, str] | None = None) -> None:
     boundary = "----apollo" + uuid.uuid4().hex
     metadata = {
         "main_module": "worker.js",
@@ -263,6 +263,7 @@ def deploy(cf: Cloudflare, account: str, state: dict, team: str, aud: str, slug:
             {"type": "plain_text", "name": "AUD", "text": aud},
             {"type": "secret_text", "name": "TOKEN_SHA",
              "text": hashlib.sha256(state["upload_token"].encode()).hexdigest()},
+            *({"type": "plain_text", "name": name, "text": text} for name, text in (page or {}).items() if text),
         ],
     }
     parts = [
@@ -381,7 +382,8 @@ def publish(args: argparse.Namespace) -> int:
     state = ensure_state(cf, account, vault, args.worker)
     host = worker_host(cf, account, args.worker)
     team, aud = ensure_access(cf, account, host, args.worker)
-    deploy(cf, account, state, team, aud, args.slug, args.worker)
+    deploy(cf, account, state, team, aud, args.slug, args.worker,
+           {"PAGE_TITLE": args.title if args.worker != WORKER else "", "PAGE_TIP": args.page_tip})
     upload(host, state["upload_token"], Path(args.ipa), args.note, args.build_id, args.slug, args.title)
     verify_install(cf, account, state, host, args.slug, Path(args.ipa), cf._open)
     url = f"https://{host}/install"
@@ -418,6 +420,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--title", default="X", help="name shown on the install page")
     p.add_argument("--worker", default=WORKER, type=worker_arg,
                    help="install worker to publish to (default: neofreebird-ota); a name ending in -ota")
+    p.add_argument("--page-tip", default="", help="replaces the page's advice to delete the installed copy first")
     args = parser.parse_args(argv)
     try:
         return publish(args)
