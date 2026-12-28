@@ -217,8 +217,11 @@
 - (NSString*)_tfn_statusURLStringForActivityType:(UIActivityType)activityType
                                           sParam:(unsigned long long)sParam
                                         fallback:(NSString*)fallback {
-    NSString* url = %orig;
-    return CleanedShareURLString(url);
+    NSString* url = CleanedShareURLString(%orig);
+    if (url != nil && [BHTSettings boolForKey:@"strip_tracking_params"]) {
+        return URLByStrippingTrackingParameters([NSURL URLWithString:url]).absoluteString ?: url;
+    }
+    return url;
 }
 
 %end

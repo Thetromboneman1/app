@@ -166,8 +166,8 @@ BOOL ShouldKeepBrowserURLInApp(NSURL* url) {
            [urlStr containsString:@"x.com/account/"] || [urlStr containsString:@"x.com/i/flow/"];
 }
 
-// Drops the whole query: tweet and profile links never need one, and X appends
-// tracking parameters with randomised names (?R5=, ?I9=) that can't be listed.
+// Strips the ?s= baked into the share URL format strings; &t= is already disabled
+// at the source (rehire_share_update_url_enabled in FeatureSwitches.x).
 NSString* CleanedShareURLString(NSString* urlString) {
     if (urlString == nil) {
         return urlString;
@@ -178,7 +178,13 @@ NSString* CleanedShareURLString(NSString* urlString) {
         return urlString;
     }
 
-    components.query = nil;
+    NSMutableArray<NSURLQueryItem*>* safeParams = [NSMutableArray arrayWithCapacity:0];
+    for (NSURLQueryItem* item in components.queryItems) {
+        if (![item.name isEqualToString:@"s"] && ![item.name isEqualToString:@"t"] && ![item.name isEqualToString:@"a"]) {
+            [safeParams addObject:item];
+        }
+    }
+    components.queryItems = safeParams.count > 0 ? safeParams : nil;
 
     NSString* selectedHost = [[NSUserDefaults standardUserDefaults] objectForKey:@"sharing_domain"];
     if (selectedHost.length > 0) {
@@ -205,8 +211,6 @@ NSString* CleanedCopiedTweetURL(NSString* urlString) {
 
     return CleanedShareURLString(urlString);
 }
-
-void (*OriginalPasteboardSetString)(id, SEL, NSString*);
 
 void BHTPasteboardSetString(id pasteboard, SEL selector, NSString* string) {
     NSString* cleaned = CleanedCopiedTweetURL(string);

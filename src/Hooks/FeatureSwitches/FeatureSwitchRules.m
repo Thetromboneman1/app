@@ -46,6 +46,7 @@ NSArray<BHTFeatureSwitchRule*>* BHTFeatureSwitchRules(void) {
                 @"ios_home_timeline_undo_enabled",
                 @"ios_home_timeline_undo_redo_enabled",
                 @"ios_home_timeline_for_you_rewrite_enabled",
+                @"ios_home_timeline_visible_first_boot_refresh_enabled",
                 @"ios_native_articles_enabled",
                 @"ios_native_article_composer_enabled",
                 @"ios_client_performance_background_task_fixes_enabled",
@@ -138,23 +139,9 @@ NSArray<BHTFeatureSwitchRule*>* BHTFeatureSwitchRules(void) {
             ],
                              @NO),
 
-            // Grok Bot, which X pins to the top of Chat.
-            BHTSettingSwitches(@[
-                @"xchat_grok_bots",
-                @"xchat_grok_bots_connect_on_start",
-            ],
-                               @"hide_grok_bot_chat", @NO, nil),
-
             // Session token appended to shared/copied links (&t=)
             BHTFixedSwitches(@[
                 @"rehire_share_update_url_enabled",
-            ],
-                             @NO),
-
-            // Sharing a photo to Messages or Mail also sends "From <post link>", which
-            // Messages previews as a second copy of the photo with a caption.
-            BHTFixedSwitches(@[
-                @"ios_photo_share_link_back_enabled",
             ],
                              @NO),
 
@@ -248,23 +235,6 @@ NSArray<BHTFeatureSwitchRule*>* BHTFeatureSwitchRules(void) {
                 @"xchat_liquid_glass_convo_header_enabled",
             ],
                                @"liquid_glass", @YES, @NO),
-
-            // X starts videos below their best quality and caps the bitrate of
-            // autoplaying ones at 2.5 Mbps.
-            BHTSettingSwitches(@[
-                @"ios_tav_start_bitrate_cap_inline_enabled",
-                @"ios_tav_start_bitrate_cap_immersive_enabled",
-            ],
-                               @"auto_highest_load", @NO, nil),
-            BHTSettingSwitches(@[
-                @"ios_tav_immersive_vod_raised_max_resolution_enabled",
-            ],
-                               @"auto_highest_load", @YES, nil),
-            BHTSettingSwitches(@[
-                @"ios_tav_autoplay_bitrate_for_high_quality",
-                @"ios_tav_autoplay_bitrate_for_high_quality_on_wifi",
-            ],
-                               @"auto_highest_load", @(50000000.0), nil),
 
             // Video captions
             BHTSettingSwitches(@[

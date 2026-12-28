@@ -1,5 +1,4 @@
 #import "Ads.h"
-#import "ImmersiveCardBuffer.h"
 
 // Timeline items are removed from the section data before it reaches the data
 // view controller, so no empty cells or gaps are left behind. This covers every
@@ -183,25 +182,11 @@ BOOL ImmersiveCardIsPromoted(id card) {
     return itemIvar && StatusItemIsPromoted(object_getIvar(card, itemIvar));
 }
 
-static bool CardIsPromoted(void* card) {
-    return ImmersiveCardIsPromoted((__bridge id)card);
-}
-
-// The coordinator holds its cards in `items` and, since X 12.51, `feedItems`.
-// Copying one Swift array to the other leaves both on the same buffer.
+// The coordinator's `items` is a Swift [ImmersiveCardViewModelProtocol]. Its
+// buffer has the count at +16 and the elements from +32, two words each: the
+// card and its protocol witness table.
 void RemovePromotedImmersiveCards(id viewController) {
     if (!viewController || ![BHTSettings boolForKey:@"hide_promoted"]) {
-        return;
-    }
-
-    static size_t (*retainCount)(void*);
-    static void (*releaseCard)(void*);
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        retainCount = dlsym(RTLD_DEFAULT, "swift_retainCount");
-        releaseCard = dlsym(RTLD_DEFAULT, "swift_unknownObjectRelease");
-    });
-    if (!retainCount || !releaseCard) {
         return;
     }
 
@@ -209,26 +194,52 @@ void RemovePromotedImmersiveCards(id viewController) {
         class_getInstanceVariable([viewController class], "timelineCoordinator");
     id coordinator =
         coordinatorIvar ? object_getIvar(viewController, coordinatorIvar) : nil;
-    if (!coordinator) {
+    Ivar itemsIvar = class_getInstanceVariable([coordinator class], "items");
+    if (!itemsIvar) {
         return;
     }
 
-    const char* names[] = {"items", "feedItems"};
-    BHTCardBuffer* buffers[2] = {NULL, NULL};
-    for (size_t i = 0; i < 2; i++) {
-        Ivar ivar = class_getInstanceVariable([coordinator class], names[i]);
-        if (ivar) {
-            buffers[i] = *(BHTCardBuffer**)((uint8_t*)(__bridge void*)coordinator +
-                                            ivar_getOffset(ivar));
-        }
+    uint8_t* buffer = *(uint8_t**)((uint8_t*)(__bridge void*)coordinator +
+                                   ivar_getOffset(itemsIvar));
+    int64_t* count = (int64_t*)(buffer + 16);
+    void** elements = (void**)(buffer + 32);
+
+    int64_t first = 0;
+    while (first < *count &&
+           !ImmersiveCardIsPromoted((__bridge id)elements[first * 2])) {
+        first++;
+    }
+    if (first == *count) {
+        return;
     }
 
-    for (size_t i = 0; i < 2; i++) {
-        BHTCardBuffer* buffer = buffers[i];
-        // The second pass over a shared buffer finds nothing left to remove.
-        if (buffer && BHTHasPromotedCard(buffer, CardIsPromoted) &&
-            BHTCanEditCardBuffer(buffer, buffers, 2, retainCount(buffer))) {
-            BHTRemovePromotedCards(buffer, CardIsPromoted, releaseCard);
-        }
+    static bool (*isUniquelyReferenced)(const void*);
+    static void (*unknownObjectRelease)(void*);
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        isUniquelyReferenced =
+            dlsym(RTLD_DEFAULT, "swift_isUniquelyReferenced_nonNull_native");
+        unknownObjectRelease = dlsym(RTLD_DEFAULT, "swift_unknownObjectRelease");
+    });
+
+    // Editing a buffer that another array still shares would change that
+    // array too.
+    if (!isUniquelyReferenced || !unknownObjectRelease ||
+        !isUniquelyReferenced(buffer)) {
+        return;
     }
+
+    int64_t kept = first;
+    for (int64_t i = first; i < *count; i++) {
+        void* card = elements[i * 2];
+        if (ImmersiveCardIsPromoted((__bridge id)card)) {
+            unknownObjectRelease(card);
+            continue;
+        }
+
+        elements[kept * 2] = card;
+        elements[kept * 2 + 1] = elements[i * 2 + 1];
+        kept++;
+    }
+    *count = kept;
 }

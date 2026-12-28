@@ -33,6 +33,10 @@ static NSString* const kVisibleTabsKey = @"bh_tabs_visible";
 static NSString* const kAppIconKey = @"bh_last_selected_app_icon";
 static NSString* const kPrimaryIconSentinel = @"PrimaryIcon";
 
+static NSArray* skippedKeys = @[@"custom_send_sound_name",
+                                @"custom_refresh_pull_sound_name",
+                                @"custom_refresh_pop_sound_name"];
+
 // The tab registry (every tab seen on this device) is deliberately absent: it
 // is captured metadata, not a choice, and is rebuilt on launch.
 static NSDictionary<NSString*, Class>* BHTExtraTransferableKeys(void) {
@@ -54,9 +58,6 @@ static NSDictionary<NSString*, Class>* BHTTransferableKeyClasses(void) {
     static NSDictionary<NSString*, Class>* classes;
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
-        NSArray* skippedKeys = @[@"custom_send_sound_name",
-                                 @"custom_refresh_pull_sound_name",
-                                 @"custom_refresh_pop_sound_name"];
         NSMutableDictionary<NSString*, Class>* map = [NSMutableDictionary dictionary];
         for (NSString* key in [BHTSettings allPreferenceKeys]) {
             if (![skippedKeys containsObject:key]) {

@@ -84,4 +84,13 @@ obj="$(mktemp -d)/os_version_check.o"
 "$LLVM_BIN/llvm-ar" rcs "${obj%.o}.a" "$obj"
 "${sudo[@]}" install -D -m 644 "${obj%.o}.a" "$RT/libclang_rt.ios.a"
 
+# The app's source is upstream's, unchanged. Two spots in it compile only with
+# Apple's clang, so this checkout gets a patch that changes no behaviour. If
+# upstream edits those spots, this stops the build rather than skipping it.
+REPO="$(cd "$HERE/../.." && pwd)"
+PATCH="$HERE/upstream-clang.patch"
+if ! git -C "$REPO" apply --reverse --check "$PATCH" 2>/dev/null; then
+    git -C "$REPO" apply "$PATCH"
+fi
+
 echo "iOS toolchain ready: $("$TOOLS/clang" --version | head -1)"

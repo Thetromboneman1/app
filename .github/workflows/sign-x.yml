@@ -1,10 +1,9 @@
 name: Build, sign and publish X
 
-# Builds this fork's NeoFreeBird (with the share fix and press-and-hold video
-# download in src/Reborn/), swaps it into the owner's X + NeoFreeBird IPA in
-# place of the NeoFreeBird it came with, signs the result with the owner's
-# cloud Apple Development certificate, and publishes it to the neofreebird-ota
-# install page. See cloud/README.md.
+# Builds NeoFreeBird from this checkout, whose app source is upstream's, swaps it
+# into an X + NeoFreeBird IPA in place of the NeoFreeBird it came with, signs the
+# result with the owner's cloud Apple Development certificate, and publishes it to
+# the neofreebird-ota install page. See cloud/README.md.
 #
 # Runs on Linux: GitHub often has no Mac runner free, and then cancels the job
 # after 15 minutes.
@@ -14,11 +13,12 @@ name: Build, sign and publish X
 #     main (how a Claude cloud session starts it), or
 #   - Actions > Build, sign and publish X > Run workflow (uses that file too).
 #
-# The IPA link never enters this public repo or its logs: the request carries it
-# encrypted ("url_sealed") to the "Sign IPA Key" in the owner's Apollo Cloud
-# 1Password vault (cloud/scripts/sealed_link.py). Nothing signed is uploaded as
-# an artifact or release: it only goes to the install page, which needs the
-# owner's Cloudflare sign-in.
+# The IPA is one of upstream's own releases ("url", with its "sha256"), or a
+# private link, which never enters this public repo or its logs: the request
+# carries that encrypted ("url_sealed") to the "Sign IPA Key" in the owner's
+# Apollo Cloud 1Password vault (cloud/scripts/sealed_link.py). Nothing signed is
+# uploaded as an artifact or release: it only goes to the install page, which
+# needs the owner's Cloudflare sign-in.
 
 on:
   workflow_dispatch: {}
@@ -91,29 +91,40 @@ jobs:
           import json, os, re, subprocess, sys
           req = json.load(open(".github/cloud-requests/sign-x.json"))
           sealed = str(req.get("url_sealed") or "").strip()
+          url = str(req.get("url") or "").strip()
+          sha256 = str(req.get("sha256") or "").strip().lower()
           slug = str(req.get("slug") or "x").strip()
           title = str(req.get("title") or "X").strip()
           note = str(req.get("note") or "")
           worker = str(req.get("worker") or "neofreebird-ota").strip()
-          if not sealed:
-              sys.exit("::error title=Build X::the request has no url_sealed (seal the X IPA link with cloud/scripts/sealed_link.py seal).")
+          if bool(sealed) == bool(url):
+              sys.exit("::error title=Build X::the request needs either url or url_sealed (cloud/README.md).")
+          if url and not re.fullmatch(r"https://github\.com/NeoFreeBird/app/releases/download/[\w.-]+/[\w.-]+\.ipa", url):
+              sys.exit("::error title=Build X::url must be an IPA from NeoFreeBird's releases; seal any other link.")
+          if (url or sha256) and not re.fullmatch(r"[0-9a-f]{64}", sha256):
+              sys.exit("::error title=Build X::url needs the IPA's sha256.")
           if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,31}", slug):
               sys.exit("::error title=Build X::slug must be lowercase letters, digits or dashes.")
           if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,40}-ota", worker) or worker in ("x-ota", "facebook-ota", "rxtiktok-ota", "apollo-ota"):
               sys.exit("::error title=Build X::worker must end in -ota and not be another install page's worker.")
           link = os.path.join(os.environ["RUNNER_TEMP"], "x-link.txt")
-          rc = subprocess.run([sys.executable, "cloud/scripts/sealed_link.py", "open", "--sealed", sealed, "--out", link]).returncode
-          if rc:
-              sys.exit(rc)
+          if url:
+              open(link, "w").write(url)
+          else:
+              rc = subprocess.run([sys.executable, "cloud/scripts/sealed_link.py", "open", "--sealed", sealed, "--out", link]).returncode
+              if rc:
+                  sys.exit(rc)
           with open(os.environ["GITHUB_ENV"], "a") as env:
-              for key, value in (("SIGN_SLUG", slug), ("SIGN_TITLE", title[:40]), ("SIGN_NOTE", note[:160]), ("SIGN_WORKER", worker)):
+              for key, value in (("SIGN_SLUG", slug), ("SIGN_TITLE", title[:40]), ("SIGN_NOTE", note[:160]), ("SIGN_WORKER", worker), ("IPA_SHA256", sha256)):
                   env.write(f"{key}={value.replace(chr(10), ' ').replace(chr(13), ' ')}\n")
           print(f"Slot {slug} on {worker}, title {title[:40]!r}.")
           PY
 
       - name: Download the X IPA
         working-directory: main
-        run: python3 cloud/scripts/fetch_ipa.py --url-file "$RUNNER_TEMP/x-link.txt" --out "$RUNNER_TEMP/x/x-neofreebird.ipa"
+        run: |
+          python3 cloud/scripts/fetch_ipa.py --url-file "$RUNNER_TEMP/x-link.txt" \
+            --out "$RUNNER_TEMP/x/x-neofreebird.ipa" ${IPA_SHA256:+--sha256 "$IPA_SHA256"}
 
       - name: Download Theos
         uses: actions/checkout@v6
@@ -232,7 +243,7 @@ jobs:
           print(f"## {os.environ['SIGN_TITLE']} built, signed and published\n")
           print(f"**Install page:** {sys.argv[2]}\n")
           print(f"- App: {app['title']} {app['version']} ({app['bundle_id']})")
-          print(f"- NeoFreeBird: {nfb.group(1) if nfb else '?'} from this fork at {os.environ['GITHUB_SHA'][:7]}, with src/Reborn (share fix, press-and-hold video download)")
+          print(f"- NeoFreeBird: {nfb.group(1) if nfb else '?'} (upstream source), built at {os.environ['GITHUB_SHA'][:7]}")
           print(f"- Install worker: {os.environ['SIGN_WORKER']}, slot {os.environ['SIGN_SLUG']}")
           print(f"- Certificate expires: {(s.get('certificate_expires') or '?')[:10]} (renewed automatically)")
           print(f"- Profile: app ID {s['profile_app_id']}, {s['profile_devices']} device(s), expires {(s.get('profile_expires') or '?')[:10]}")

@@ -11,6 +11,7 @@ are public.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import re
 import shutil
 import sys
@@ -52,11 +53,20 @@ def check_ipa(path: Path) -> str:
     return apps.pop()
 
 
-def fetch(url: str, out: Path, opener=urllib.request.urlopen) -> str:
+def check_sha256(path: Path, expected: str) -> None:
+    with path.open("rb") as handle:
+        actual = hashlib.file_digest(handle, "sha256").hexdigest()
+    if actual != expected.strip().lower():
+        raise FetchError("The download's SHA-256 isn't the one in the request.")
+
+
+def fetch(url: str, out: Path, opener=urllib.request.urlopen, sha256: str | None = None) -> str:
     req = urllib.request.Request(download_url(url), headers={"user-agent": "apollo-cloud-signing"})
     out.parent.mkdir(parents=True, exist_ok=True)
     with opener(req, timeout=600) as response, out.open("wb") as handle:
         shutil.copyfileobj(response, handle, 1024 * 1024)
+    if sha256:
+        check_sha256(out, sha256)
     app = check_ipa(out)
     print(f"Downloaded {app}, {out.stat().st_size / 1048576:.1f} MB.", flush=True)
     return app
@@ -68,10 +78,11 @@ def main(argv: list[str] | None = None) -> int:
     source.add_argument("--url")
     source.add_argument("--url-file", help="file holding the link (keeps it off the command line)")
     parser.add_argument("--out", required=True)
+    parser.add_argument("--sha256", help="refuse the download unless it has this SHA-256")
     args = parser.parse_args(argv)
     try:
         url = args.url if args.url else Path(args.url_file).read_text().strip()
-        fetch(url, Path(args.out))
+        fetch(url, Path(args.out), sha256=args.sha256)
     except FetchError as error:
         print(f"::error title=Download IPA::{error}", flush=True)
         return 2
