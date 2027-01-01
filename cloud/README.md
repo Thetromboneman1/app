@@ -81,8 +81,14 @@ It never touches the older `rxtiktok-ota` page.
 it to `https://stremio-ota.<workers subdomain>.workers.dev/install`. For a new
 version, seal its link as above and change `url_sealed`, `sha256` and `note` in
 `.github/cloud-requests/sign-stremio.json` on any branch but `main`.
-The build is development-signed: it installs only on devices in the signing
-profile and needs Developer Mode on, so it doesn't suit the MDM iPads.
+That build is development-signed: it installs only on devices in the signing
+profile and needs Developer Mode on.
+
+The same run makes an Ad Hoc build for the MDM iPads, which have no Developer
+Mode, and publishes it to `https://stremio-ipad-ota.<workers subdomain>.workers.dev/install`.
+Use **Download IPA** there and upload the file in the MDM console. It is signed
+with the Distribution certificate item in the Apollo Cloud vault and the account's
+existing wildcard Ad Hoc profile; `cloud/scripts/adhoc_signing.py` only reads both.
 
 ## Safety
 
@@ -95,5 +101,6 @@ profile and needs Developer Mode on, so it doesn't suit the MDM iPads.
   run them with "Upload IPA as artifact (Public)" for a build containing X.
 
 Tests: `python3 cloud/tests/swap_neofreebird_test.py`,
-`python3 cloud/tests/sign_ipa_linux_test.py` and
+`python3 cloud/tests/sign_ipa_linux_test.py`,
+`python3 cloud/tests/adhoc_signing_test.py` and
 `python3 cloud/tests/lint_strings_test.py`.

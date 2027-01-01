@@ -411,9 +411,9 @@ def is_wildcard(pattern: str | None) -> bool:
     return bool(pattern) and (pattern == "*" or pattern.endswith(".*"))
 
 
-def list_profiles(api: AscClient) -> list[ProfileInfo]:
+def list_profiles(api: AscClient, profile_type: str = "IOS_APP_DEVELOPMENT") -> list[ProfileInfo]:
     data, included = api.get_all(
-        "/v1/profiles?filter[profileType]=IOS_APP_DEVELOPMENT&include=bundleId,devices,certificates"
+        f"/v1/profiles?filter[profileType]={profile_type}&include=bundleId,devices,certificates"
         "&limit=200&limit[devices]=50&limit[certificates]=50")
     bundles = {i["id"]: i["attributes"].get("identifier") for i in included if i.get("type") == "bundleIds"}
     profiles = []

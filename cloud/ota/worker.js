@@ -17,7 +17,7 @@
 // deletes the chunks of the build it replaces.
 //
 // Bindings: KV (namespace), APPS ("x"), TOKEN_SHA (sha256 of the upload
-// token), TEAM (https://<team>.cloudflareaccess.com), AUD (Access app aud).
+// token), DOWNLOAD_NAME (optional: also offer the IPA as a file), TEAM (https://<team>.cloudflareaccess.com), AUD (Access app aud).
 
 const enc = new TextEncoder();
 const hex = (b) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
@@ -141,6 +141,7 @@ async function download(req, env, parts, base) {
   }
   if (file === "app.ipa") {
     const headers = { "content-type": "application/octet-stream", "content-length": String(meta.size), "cache-control": "no-store" };
+    if (env.DOWNLOAD_NAME && new URL(req.url).searchParams.has("save")) headers["content-disposition"] = 'attachment; filename="' + env.DOWNLOAD_NAME + '"';
     if (req.method === "HEAD") return new Response(null, { headers });
     const { readable, writable } = new FixedLengthStream(meta.size);
     (async () => {
@@ -173,7 +174,8 @@ async function page(req, env, base) {
     const when = meta.publishedAt ? new Date(meta.publishedAt).toUTCString().replace(" GMT", " UTC") : "";
     rows += "<section><h2>" + esc(meta.title || slug) + "</h2><p>Version " + esc(meta.version || "?") + " (" + esc(meta.build || "?") + ")"
       + (when ? "<br>Built " + esc(when) : "") + (meta.note ? "<br>" + esc(meta.note) : "")
-      + '</p><a href="' + link + '">Install ' + esc(meta.title || slug) + "</a></section>";
+      + "</p>" + (env.DOWNLOAD_NAME ? '<a href="' + esc(base + "/d/" + tok + "/" + slug + "/app.ipa?save=1") + '">Download IPA</a><br>' : "")
+      + '<a href="' + link + '">Install ' + esc(meta.title || slug) + "</a></section>";
   }
   const html = '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Install ' + esc(env.PAGE_TITLE || "X") + "</title>"
     + "<style>body{font:17px -apple-system,system-ui;margin:0;padding:32px 16px;text-align:center;background:#fff;color:#111}@media(prefers-color-scheme:dark){body{background:#000;color:#eee}}section{margin:0 auto 36px;max-width:420px}h2{margin-bottom:4px}a{display:inline-block;margin-top:12px;padding:14px 28px;border-radius:12px;background:#ff4500;color:#fff;text-decoration:none;font-weight:600}p{color:#888;margin:4px 0}</style>"

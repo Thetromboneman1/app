@@ -2,7 +2,10 @@ name: Sign and publish Stremio
 
 # Downloads the owner's Stremio IPA (pinned by SHA-256), signs it with the owner's
 # cloud Apple Development certificate and publishes it to its own install page,
-# stremio-ota. It uses the same scripts as sign-x.yml; see cloud/README.md.
+# stremio-ota. It then signs the same IPA Ad Hoc for the MDM iPads, which have no
+# Developer Mode, and publishes that to stremio-ipad-ota, where the file can also be
+# downloaded for the MDM console. It uses the same scripts as sign-x.yml; see
+# cloud/README.md.
 #
 # Start it by pushing a change to .github/cloud-requests/sign-stremio.json on any
 # branch but main. The IPA link never enters this public repo or its logs: the
@@ -121,6 +124,28 @@ jobs:
             --page-tip "Try Install without deleting the Stremio you have: that keeps you signed in and keeps its settings. It only upgrades a copy signed by the same Apple team." \
             --url-file "$RUNNER_TEMP/install-url.txt"
 
+      - name: Get the Distribution certificate and Ad Hoc profile
+        working-directory: main
+        run: python cloud/scripts/adhoc_signing.py --ipa "$RUNNER_TEMP/unsigned.ipa" --out-dir "$RUNNER_TEMP/signing-adhoc"
+
+      - name: Sign the IPA for the iPads
+        working-directory: main
+        run: |
+          python cloud/scripts/sign_ipa_linux.py --ipa "$RUNNER_TEMP/unsigned.ipa" \
+            --signing-dir "$RUNNER_TEMP/signing-adhoc" --out "$RUNNER_TEMP/signed-adhoc.ipa"
+
+      - name: Publish the iPad build
+        working-directory: main
+        run: |
+          python cloud/scripts/ota_publish.py publish \
+            --ipa "$RUNNER_TEMP/signed-adhoc.ipa" \
+            --worker stremio-ipad-ota --slug stremio-ipad --title "Stremio for the iPads" \
+            --build-id "${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}" \
+            --note "$SIGN_NOTE, Ad Hoc" \
+            --download-name Stremio-iPads.ipa \
+            --page-tip "For ManageEngine, tap Download IPA and upload that file as the app update. Install works only on a device in the Ad Hoc profile." \
+            --url-file "$RUNNER_TEMP/ipad-url.txt"
+
       - name: Summary
         run: |
           set -euo pipefail
@@ -128,8 +153,10 @@ jobs:
             echo "## Stremio signed and published: $SIGN_NOTE"
             echo
             echo "**Install page:** $(cat "$RUNNER_TEMP/install-url.txt")"
+            echo
+            echo "**iPad build (Ad Hoc):** $(cat "$RUNNER_TEMP/ipad-url.txt")"
           } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Remove signing material and the IPAs
         if: always()
-        run: rm -rf "$RUNNER_TEMP/signing" "$RUNNER_TEMP/link.txt" "$RUNNER_TEMP/original.ipa" "$RUNNER_TEMP/unsigned.ipa" "$RUNNER_TEMP/signed.ipa"
+        run: rm -rf "$RUNNER_TEMP/signing" "$RUNNER_TEMP/signing-adhoc" "$RUNNER_TEMP/signed-adhoc.ipa" "$RUNNER_TEMP/link.txt" "$RUNNER_TEMP/original.ipa" "$RUNNER_TEMP/unsigned.ipa" "$RUNNER_TEMP/signed.ipa"
