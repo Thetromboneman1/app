@@ -2,9 +2,9 @@ name: Sign and publish Stremio
 
 # Downloads the owner's Stremio IPA (pinned by SHA-256), signs it with the owner's
 # cloud Apple Development certificate and publishes it to its own install page,
-# stremio-ota. It then signs the same IPA Ad Hoc for the MDM iPads, which have no
+# stremio-ota. It then signs the same IPA Ad Hoc for the iPads, which have no
 # Developer Mode, and publishes that to stremio-ipad-ota, where the file can also be
-# downloaded for the MDM console. It uses the same scripts as sign-x.yml; see
+# downloaded. It uses the same scripts as sign-x.yml; see
 # cloud/README.md.
 #
 # Start it by pushing a change to .github/cloud-requests/sign-stremio.json on any
@@ -143,7 +143,7 @@ jobs:
             --build-id "${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}" \
             --note "$SIGN_NOTE, Ad Hoc" \
             --download-name Stremio-iPads.ipa \
-            --page-tip "For ManageEngine, tap Download IPA and upload that file as the app update. Install works only on a device in the Ad Hoc profile." \
+            --page-tip "Tap Download IPA to get the file. Install works only on a device in the Ad Hoc profile." \
             --url-file "$RUNNER_TEMP/ipad-url.txt"
 
       - name: Summary

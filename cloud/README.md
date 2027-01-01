@@ -84,9 +84,9 @@ version, seal its link as above and change `url_sealed`, `sha256` and `note` in
 That build is development-signed: it installs only on devices in the signing
 profile and needs Developer Mode on.
 
-The same run makes an Ad Hoc build for the MDM iPads, which have no Developer
+The same run makes an Ad Hoc build for the iPads, which have no Developer
 Mode, and publishes it to `https://stremio-ipad-ota.<workers subdomain>.workers.dev/install`.
-Use **Download IPA** there and upload the file in the MDM console. It is signed
+That page also has **Download IPA**. The build is signed
 with the Distribution certificate item in the Apollo Cloud vault and the account's
 existing wildcard Ad Hoc profile; `cloud/scripts/adhoc_signing.py` only reads both.
 

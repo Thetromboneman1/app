@@ -429,7 +429,7 @@ def main(argv: list[str] | None = None) -> int:
                    help="install worker to publish to (default: neofreebird-ota); a name ending in -ota")
     p.add_argument("--page-tip", default="", help="replaces the page's advice to delete the installed copy first")
     p.add_argument("--download-name", default="", type=file_arg,
-                   help="also offer the IPA as a file with this name, e.g. to upload it to an MDM console")
+                   help="also offer the IPA as a file with this name")
     args = parser.parse_args(argv)
     try:
         return publish(args)

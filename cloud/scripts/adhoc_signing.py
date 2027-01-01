@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Signing files for an Ad Hoc build (devices without Developer Mode, e.g. the MDM iPads).
+"""Signing files for an Ad Hoc build (for devices without Developer Mode).
 
     python3 cloud/scripts/adhoc_signing.py --ipa unsigned.ipa --out-dir signing-adhoc
 
@@ -8,7 +8,8 @@ Distribution certificate (a 1Password item holding the .p12, attached or as base
 text, and its password in a field) and an existing Ad Hoc profile. It only reads: it never
 creates, renews or deletes a certificate or profile, because other builds use them.
 
-Like asc_signing.py, it prints no secrets, device names or UDIDs.
+Like asc_signing.py, it prints no secrets, device names or UDIDs. Nor does it print
+the names of the vault item and the profile.
 """
 from __future__ import annotations
 
@@ -26,7 +27,16 @@ from asc_signing import (AscClient, Certificate, ProfileInfo, SetupError, Vault,
                          ipa_bundle_info, is_wildcard, list_profiles, load_asc_key, log, now_utc, write_p12)
 from sign_ipa_linux import SignError, profile_plist  # noqa: E402
 
-CERT_ITEM = "Apple Distribution certificate B86H3B6X8P (2026-12-13)"
+CERT_ITEM = "Apple Distribution certificate"
+
+
+def find_item(vault: Vault, prefix: str) -> dict:
+    """The one item whose title starts with prefix."""
+    titles = [t for t in vault.list_titles() if t.startswith(prefix)]
+    item = vault.get(titles[0]) if len(titles) == 1 else None
+    if item is None:
+        raise SetupError(f"The vault has {len(titles)} items starting with '{prefix}'; it needs exactly one.")
+    return item
 
 
 def looks_like_p12(data: bytes) -> bool:
@@ -55,7 +65,7 @@ def read_p12(vault: Vault, item: dict) -> bytes:
         if looks_like_p12(decoded):
             return decoded
     labels = [str(f.get("label") or f.get("id") or "?") for f in item.get("fields", []) if f.get("value")]
-    raise SetupError(f"'{item.get('title')}' has no .p12. It has {len(item.get('files', []))} attachment(s) and these "
+    raise SetupError(f"The certificate item has no .p12. It has {len(item.get('files', []))} attachment(s) and these "
                      f"filled-in fields: {', '.join(labels) or 'none'}.")
 
 
@@ -79,7 +89,7 @@ def open_p12(data: bytes, item: dict) -> Certificate:
                                key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
                                                  serialization.NoEncryption()),
                                certificate.not_valid_after_utc)
-    raise SetupError(f"No field of '{item.get('title')}' opens its .p12. Put the .p12's password in the item.")
+    raise SetupError("No field of the certificate item opens its .p12. Put the .p12's password in the item.")
 
 
 def check_certificate(cert: Certificate) -> None:
@@ -126,9 +136,7 @@ def prepare(args: argparse.Namespace) -> None:
     out = Path(args.out_dir)
     out.mkdir(parents=True, exist_ok=True)
     vault = Vault(args.vault)
-    item = vault.get(args.item)
-    if item is None:
-        raise SetupError(f"'{args.item}' isn't in the '{vault.name}' 1Password vault.")
+    item = find_item(vault, args.item)
     cert = open_p12(read_p12(vault, item), item)
     check_certificate(cert)
     log(f"Certificate: using the Apple Distribution certificate (expires {cert.expires.date()}).")
@@ -136,7 +144,7 @@ def prepare(args: argparse.Namespace) -> None:
     api = AscClient(load_asc_key(vault))
     profile, plist = choose_profile(list_profiles(api, "IOS_APP_ADHOC"), app["bundle_id"], cert.der)
     have, total = covered_ipads(api, plist)
-    log(f"Profile: using '{profile.name}' ({profile.uuid[:8]}..., expires {profile.expires.date()}), "
+    log(f"Profile: using the Ad Hoc profile {profile.uuid[:8]}... (expires {profile.expires.date()}), "
         f"{len(plist.get('ProvisionedDevices', []))} device(s), {have} of the account's {total} iPad(s).")
     (out / "profile.mobileprovision").write_bytes(base64.b64decode(profile.content))
     password, identity, team = write_p12(cert, out / "signing.p12")
@@ -150,7 +158,7 @@ def prepare(args: argparse.Namespace) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--vault", default=os.environ.get("APOLLO_CLOUD_VAULT", "Apollo Cloud"))
-    parser.add_argument("--item", default=CERT_ITEM)
+    parser.add_argument("--item", default=CERT_ITEM, help="start of the 1Password item's title")
     parser.add_argument("--ipa", required=True)
     parser.add_argument("--out-dir", required=True)
     args = parser.parse_args(argv)

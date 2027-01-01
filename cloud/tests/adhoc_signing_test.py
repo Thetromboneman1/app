@@ -67,6 +67,23 @@ class CertificateTests(unittest.TestCase):
             adhoc.read_p12(Vault("v"), self.item("hidden-value") | {"files": []})
         self.assertNotIn("hidden-value", str(caught.exception))
 
+    def test_needs_exactly_one_certificate_item(self) -> None:
+        class Fake:
+            titles = ["Apple Distribution certificate X", "Other"]
+
+            def list_titles(self) -> list[str]:
+                return self.titles
+
+            def get(self, title: str) -> dict:
+                return {"title": title}
+
+        vault = Fake()
+        self.assertEqual(adhoc.find_item(vault, adhoc.CERT_ITEM)["title"], "Apple Distribution certificate X")
+        for titles in (["Other"], ["Apple Distribution certificate 1", "Apple Distribution certificate 2"]):
+            vault.titles = titles
+            with self.assertRaisesRegex(SetupError, "exactly one"):
+                adhoc.find_item(vault, adhoc.CERT_ITEM)
+
     def test_refuses_a_missing_password_and_a_development_certificate(self) -> None:
         with self.assertRaisesRegex(SetupError, "No field"):
             adhoc.open_p12(make_p12(), self.item("wrong"))
