@@ -1,0 +1,162 @@
+name: Sign and publish Stremio
+
+# Downloads the owner's Stremio IPA (pinned by SHA-256), signs it with the owner's
+# cloud Apple Development certificate and publishes it to its own install page,
+# stremio-ota. It then signs the same IPA Ad Hoc for the iPads, which have no
+# Developer Mode, and publishes that to stremio-ipad-ota, where the file can also be
+# downloaded. It uses the same scripts as sign-x.yml; see
+# cloud/README.md.
+#
+# Start it by pushing a change to .github/cloud-requests/sign-stremio.json on any
+# branch but main. The IPA link never enters this public repo or its logs: the
+# request carries it encrypted ("url_sealed"). Nothing signed is uploaded as an
+# artifact or release: it only goes to the install page, which needs the owner's
+# Cloudflare sign-in.
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches-ignore: [main]
+    paths: ['.github/cloud-requests/sign-stremio.json']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sign-stremio
+  cancel-in-progress: false
+
+jobs:
+  sign-publish:
+    name: Sign and publish Stremio
+    # Only the owner's fork has the signing secret; never run anywhere else.
+    if: github.repository_owner == 'Thetromboneman1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_CLOUD_SIGNING_TOKEN }}
+      APOLLO_CLOUD_VAULT: Apollo Cloud
+    steps:
+      - name: Require the 1Password service account token
+        run: |
+          if [[ -z "$OP_SERVICE_ACCOUNT_TOKEN" ]]; then
+            echo "::error title=Missing OP_CLOUD_SIGNING_TOKEN::Add the 'Apollo Cloud GitHub' 1Password service account token as this repository's secret OP_CLOUD_SIGNING_TOKEN (cloud/README.md)."
+            exit 1
+          fi
+
+      - name: Check out this fork
+        uses: actions/checkout@v6
+        with:
+          path: main
+          persist-credentials: false
+
+      - name: Install 1Password CLI, rcodesign and Python crypto
+        env:
+          OP_KEY_FINGERPRINT: 3FEF9748469ADBE15DA7CA80AC2D62742012EA22
+          RCODESIGN_URL: https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign%2F0.29.0/apple-codesign-0.29.0-x86_64-unknown-linux-musl.tar.gz
+          RCODESIGN_SHA256: dbe85cedd8ee4217b64e9a0e4c2aef92ab8bcaaa41f20bde99781ff02e600002
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 https://downloads.1password.com/linux/keys/1password.asc -o "$RUNNER_TEMP/op.asc"
+          gpg --show-keys --with-colons "$RUNNER_TEMP/op.asc" | grep -q "^fpr:.*:$OP_KEY_FINGERPRINT:"
+          sudo install -m 644 "$RUNNER_TEMP/op.asc" /etc/apt/keyrings/1password.asc
+          echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/1password.asc] https://downloads.1password.com/linux/debian/amd64 stable main" |
+            sudo tee /etc/apt/sources.list.d/1password.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq 1password-cli
+          mkdir -p "$RUNNER_TEMP/tools"
+          curl -fsSL --retry 3 "$RCODESIGN_URL" -o "$RUNNER_TEMP/rcodesign.tar.gz"
+          echo "$RCODESIGN_SHA256  $RUNNER_TEMP/rcodesign.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/rcodesign.tar.gz" -C "$RUNNER_TEMP/tools" --strip-components=1
+          python3 -m venv "$RUNNER_TEMP/cloud-venv"
+          "$RUNNER_TEMP/cloud-venv/bin/python" -m pip install --quiet 'cryptography>=42,<47'
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/cloud-venv/bin" >> "$GITHUB_PATH"
+
+      - name: Read the request
+        working-directory: main
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, os, re, subprocess, sys
+          req = json.load(open(".github/cloud-requests/sign-stremio.json"))
+          sealed, sha, note = (str(req.get(k) or "").strip() for k in ("url_sealed", "sha256", "note"))
+          if not sealed or not re.fullmatch(r"[0-9a-f]{64}", sha):
+              sys.exit("::error title=Sign Stremio::the request needs url_sealed (cloud/scripts/sealed_link.py seal) and the IPA's sha256.")
+          temp = os.environ["RUNNER_TEMP"]
+          rc = subprocess.run([sys.executable, "cloud/scripts/sealed_link.py", "open", "--sealed", sealed,
+                               "--out", os.path.join(temp, "link.txt")]).returncode
+          if rc:
+              sys.exit(rc)
+          with open(os.path.join(temp, "ipa.sha256"), "w") as out:
+              out.write(f"{sha}  {temp}/original.ipa\n")
+          with open(os.environ["GITHUB_ENV"], "a") as env:
+              env.write(f"SIGN_NOTE={note[:160].replace(chr(10), ' ').replace(chr(13), ' ')}\n")
+          PY
+
+      - name: Download the IPA and check it
+        working-directory: main
+        run: |
+          set -euo pipefail
+          python cloud/scripts/fetch_ipa.py --url-file "$RUNNER_TEMP/link.txt" --out "$RUNNER_TEMP/original.ipa"
+          sha256sum -c "$RUNNER_TEMP/ipa.sha256"
+          python cloud/scripts/thin_ipa.py --ipa "$RUNNER_TEMP/original.ipa" --out "$RUNNER_TEMP/unsigned.ipa"
+          rm -f "$RUNNER_TEMP/original.ipa"
+
+      - name: Get the cloud certificate and profile
+        working-directory: main
+        run: python cloud/scripts/asc_signing.py prepare --ipa "$RUNNER_TEMP/unsigned.ipa" --out-dir "$RUNNER_TEMP/signing"
+
+      - name: Sign the IPA
+        working-directory: main
+        run: |
+          python cloud/scripts/sign_ipa_linux.py --ipa "$RUNNER_TEMP/unsigned.ipa" \
+            --signing-dir "$RUNNER_TEMP/signing" --out "$RUNNER_TEMP/signed.ipa"
+
+      - name: Publish to the install page
+        working-directory: main
+        run: |
+          python cloud/scripts/ota_publish.py publish \
+            --ipa "$RUNNER_TEMP/signed.ipa" \
+            --worker stremio-ota --slug stremio --title Stremio \
+            --build-id "${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}" \
+            --note "$SIGN_NOTE" \
+            --page-tip "Try Install without deleting the Stremio you have: that keeps you signed in and keeps its settings. It only upgrades a copy signed by the same Apple team." \
+            --url-file "$RUNNER_TEMP/install-url.txt"
+
+      - name: Get the Distribution certificate and Ad Hoc profile
+        working-directory: main
+        run: python cloud/scripts/adhoc_signing.py --ipa "$RUNNER_TEMP/unsigned.ipa" --out-dir "$RUNNER_TEMP/signing-adhoc"
+
+      - name: Sign the IPA for the iPads
+        working-directory: main
+        run: |
+          python cloud/scripts/sign_ipa_linux.py --ipa "$RUNNER_TEMP/unsigned.ipa" \
+            --signing-dir "$RUNNER_TEMP/signing-adhoc" --out "$RUNNER_TEMP/signed-adhoc.ipa"
+
+      - name: Publish the iPad build
+        working-directory: main
+        run: |
+          python cloud/scripts/ota_publish.py publish \
+            --ipa "$RUNNER_TEMP/signed-adhoc.ipa" \
+            --worker stremio-ipad-ota --slug stremio-ipad --title "Stremio for the iPads" \
+            --build-id "${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}" \
+            --note "$SIGN_NOTE, Ad Hoc" \
+            --download-name Stremio-iPads.ipa \
+            --page-tip "Tap Download IPA to get the file. Install works only on a device in the Ad Hoc profile." \
+            --url-file "$RUNNER_TEMP/ipad-url.txt"
+
+      - name: Summary
+        run: |
+          set -euo pipefail
+          {
+            echo "## Stremio signed and published: $SIGN_NOTE"
+            echo
+            echo "**Install page:** $(cat "$RUNNER_TEMP/install-url.txt")"
+            echo
+            echo "**iPad build (Ad Hoc):** $(cat "$RUNNER_TEMP/ipad-url.txt")"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove signing material and the IPAs
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/signing" "$RUNNER_TEMP/signing-adhoc" "$RUNNER_TEMP/signed-adhoc.ipa" "$RUNNER_TEMP/link.txt" "$RUNNER_TEMP/original.ipa" "$RUNNER_TEMP/unsigned.ipa" "$RUNNER_TEMP/signed.ipa"

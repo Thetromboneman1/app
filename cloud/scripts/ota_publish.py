@@ -383,7 +383,8 @@ def publish(args: argparse.Namespace) -> int:
     host = worker_host(cf, account, args.worker)
     team, aud = ensure_access(cf, account, host, args.worker)
     deploy(cf, account, state, team, aud, args.slug, args.worker,
-           {"PAGE_TITLE": args.title if args.worker != WORKER else "", "PAGE_TIP": args.page_tip})
+           {"PAGE_TITLE": args.title if args.worker != WORKER else "", "PAGE_TIP": args.page_tip,
+            "DOWNLOAD_NAME": args.download_name})
     upload(host, state["upload_token"], Path(args.ipa), args.note, args.build_id, args.slug, args.title)
     verify_install(cf, account, state, host, args.slug, Path(args.ipa), cf._open)
     url = f"https://{host}/install"
@@ -407,6 +408,12 @@ def worker_arg(value: str) -> str:
     return value
 
 
+def file_arg(value: str) -> str:
+    if value and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}\.ipa", value):
+        raise argparse.ArgumentTypeError("use letters, digits, dots and dashes, ending in .ipa")
+    return value
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -421,6 +428,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--worker", default=WORKER, type=worker_arg,
                    help="install worker to publish to (default: neofreebird-ota); a name ending in -ota")
     p.add_argument("--page-tip", default="", help="replaces the page's advice to delete the installed copy first")
+    p.add_argument("--download-name", default="", type=file_arg,
+                   help="also offer the IPA as a file with this name")
     args = parser.parse_args(argv)
     try:
         return publish(args)
