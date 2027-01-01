@@ -75,6 +75,15 @@ For a new version, seal its link as above and change `url_sealed`, `sha256` and
 `note` in `.github/cloud-requests/sign-tiktok.json` on any branch but `main`.
 It never touches the older `rxtiktok-ota` page.
 
+## Stremio
+
+`.github/workflows/sign-stremio.yml` signs a decrypted Stremio IPA and publishes
+it to `https://stremio-ota.<workers subdomain>.workers.dev/install`. For a new
+version, seal its link as above and change `url_sealed`, `sha256` and `note` in
+`.github/cloud-requests/sign-stremio.json` on any branch but `main`.
+The build is development-signed: it installs only on devices in the signing
+profile and needs Developer Mode on, so it doesn't suit the MDM iPads.
+
 ## Safety
 
 - The workflow runs only on push or a manual run, which need write access to
