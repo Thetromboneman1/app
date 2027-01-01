@@ -4,8 +4,8 @@
     python3 cloud/scripts/adhoc_signing.py --ipa unsigned.ipa --out-dir signing-adhoc
 
 Writes the same files as asc_signing.py prepare, but from the owner's Apple
-Distribution certificate (a .p12 attached to a 1Password item, its password in one
-of the item's fields) and an existing Ad Hoc profile. It only reads: it never
+Distribution certificate (a 1Password item holding the .p12, attached or as base64
+text, and its password in a field) and an existing Ad Hoc profile. It only reads: it never
 creates, renews or deletes a certificate or profile, because other builds use them.
 
 Like asc_signing.py, it prints no secrets, device names or UDIDs.
@@ -16,6 +16,7 @@ import argparse
 import base64
 import json
 import os
+import re
 import sys
 import tempfile
 from pathlib import Path
@@ -28,15 +29,34 @@ from sign_ipa_linux import SignError, profile_plist  # noqa: E402
 CERT_ITEM = "Apple Distribution certificate B86H3B6X8P (2026-12-13)"
 
 
+def looks_like_p12(data: bytes) -> bool:
+    """A .p12 is one DER sequence that starts with the integer 3."""
+    return len(data) > 500 and data[0] == 0x30 and b"\x02\x01\x03" in data[2:10]
+
+
 def read_p12(vault: Vault, item: dict) -> bytes:
-    files = [f for f in item.get("files", []) if str(f.get("name", "")).lower().endswith((".p12", ".pfx"))]
-    if len(files) != 1:
-        raise SetupError(f"'{item.get('title')}' has {len(files)} .p12 attachments; it needs exactly one.")
-    with tempfile.TemporaryDirectory() as tmp:
-        out = Path(tmp) / "cert.p12"
-        # Vault.read_file decodes text, which would damage a .p12.
-        vault._op("read", "--out-file", str(out), f"op://{item['vault']['id']}/{item['id']}/{files[0]['id']}")
-        return out.read_bytes()
+    """The item's .p12: an attachment with any name, or base64 text in a field."""
+    found = []
+    for entry in item.get("files", []):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "file"
+            # Vault.read_file decodes text, which would damage a .p12.
+            vault._op("read", "--out-file", str(out), f"op://{item['vault']['id']}/{item['id']}/{entry['id']}")
+            found.append(out.read_bytes())
+    for entry in item.get("fields", []):
+        found.append(re.sub(r"\s+", "", str(entry.get("value") or "")).encode())
+    for data in found:
+        if looks_like_p12(data):
+            return data
+        try:
+            decoded = base64.b64decode(re.sub(rb"\s+", b"", data), validate=True)
+        except ValueError:
+            continue
+        if looks_like_p12(decoded):
+            return decoded
+    labels = [str(f.get("label") or f.get("id") or "?") for f in item.get("fields", []) if f.get("value")]
+    raise SetupError(f"'{item.get('title')}' has no .p12. It has {len(item.get('files', []))} attachment(s) and these "
+                     f"filled-in fields: {', '.join(labels) or 'none'}.")
 
 
 def open_p12(data: bytes, item: dict) -> Certificate:

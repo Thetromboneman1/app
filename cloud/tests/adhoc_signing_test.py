@@ -59,6 +59,14 @@ class CertificateTests(unittest.TestCase):
         adhoc.check_certificate(cert)
         self.assertIn(b"PRIVATE KEY", cert.private_key_pem)
 
+    def test_reads_base64_text_and_names_the_fields_when_there_is_no_p12(self) -> None:
+        data = make_p12()
+        item = self.item("right", base64.encodebytes(data).decode()) | {"files": []}
+        self.assertEqual(adhoc.read_p12(Vault("v"), item), data)
+        with self.assertRaisesRegex(SetupError, "0 attachment.*fields: x\\.") as caught:
+            adhoc.read_p12(Vault("v"), self.item("hidden-value") | {"files": []})
+        self.assertNotIn("hidden-value", str(caught.exception))
+
     def test_refuses_a_missing_password_and_a_development_certificate(self) -> None:
         with self.assertRaisesRegex(SetupError, "No field"):
             adhoc.open_p12(make_p12(), self.item("wrong"))
